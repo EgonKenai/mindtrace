@@ -9,11 +9,16 @@ export const zhCN = {
   },
   navigation: {
     ariaLabel: "主导航",
-    demo: "Demo",
+    closeMenu: "关闭导航菜单",
+    demo: "免费体验",
     history: "历史",
     insights: "洞察",
+    language: "语言切换",
     login: "登录",
     longTerm: "长期摘要",
+    menu: "菜单",
+    more: "更多",
+    openMenu: "打开导航菜单",
     overview: "总览",
     plans: "计划",
     productBoundary: "产品边界",
@@ -55,47 +60,59 @@ export const zhCN = {
   },
   consent: {
     eyebrow: "首次使用",
-    title: "确认产品边界与隐私",
-    intro:
-      "完成以下确认后，才能进入个人记录功能。你仍可随时查看产品边界和安全资源。",
+    title: "开始使用 MindTrace",
+    intro: "完成几项简单设置后，就可以开始记录每天的状态。",
+    basicTitle: "使用前确认",
+    basicBody:
+      "MindTrace 面向成年人，用于记录个人状态和回顾变化。开始前，请确认以下事项。",
     adultTitle: "成年确认",
     adultBody: "MindTrace 仅面向达到所在地区法定成年年龄的用户。",
     adultCheckbox: "我确认自己已达到所在地区的法定成年年龄。",
     boundaryTitle: "产品边界",
     boundaryBody:
       "MindTrace 是个人记录工具，不提供疾病诊断、治疗、药物建议，也不替代专业人员或紧急援助。",
-    boundaryCheckbox: "我已阅读并理解产品边界。",
+    boundaryCheckbox:
+      "我了解 MindTrace 不是医疗诊断或治疗工具，也不提供用药建议或紧急援助。",
     privacyTitle: "隐私说明",
     privacyBody:
-      "账户邮箱由 Firebase Authentication 管理。应用数据按用户隔离，日记原文不会写入普通应用日志。",
-    privacyCheckbox: "我已阅读并接受当前隐私说明。",
+      "你的账户信息和个人记录会分别管理，日记正文不会写入常规应用日志。",
+    privacyCheckbox: "我已阅读并接受隐私说明。",
     aiTitle: "AI 数据处理说明",
     aiBody:
-      "使用 AI 反馈时，服务端会把评分、受控标签和截断后的日记文字发送给第三方 AI Provider。Provider 可能为滥用监测保留提示词和输出；MindTrace 不发送账户标识、Cookie 或 token。",
-    aiCheckbox: "我同意当前版本的第三方 AI 数据处理说明。",
-    aiOptionalHint:
-      "此项可选。不同意不会影响日记、历史或趋势；系统不会调用第三方 AI Provider。",
+      "允许 MindTrace 使用你的部分记录生成 AI 辅助反思和建议。AI 不会替你做决定，此项完全可选。",
+    aiCheckbox: "我愿意使用可选的 AI 辅助功能。",
+    aiOptionalHint: "不同意不会影响记录、历史、趋势或手动计划功能。",
     languageTitle: "显示语言",
-    languageBody: "选择完成确认后进入 MindTrace 时使用的界面语言。",
+    languageBody: "选择你希望使用的界面语言。",
     languageLabel: "语言",
-    languageHint: "只影响界面语言；你之后仍可在页头切换。",
-    timeZoneLabel: "你的时区",
-    timeZoneHint: "用于确定记录所属的本地日期，可稍后在设置中修改。",
-    submit: "完成确认",
+    languageHint: "之后仍可通过页头切换语言。",
+    timeZoneTitle: "时间设置",
+    timeZoneBody: "MindTrace 会优先使用浏览器检测到的时区。",
+    timeZoneLabel: "当前时区",
+    timeZoneHint: "用于正确整理每条记录的日期和时间。",
+    submit: "继续使用 MindTrace",
     errors: {
       incomplete: "请完成全部确认。",
-      invalidTimeZone: "请输入有效的 IANA 时区，例如 Asia/Tokyo。",
+      invalidTimeZone: "请选择有效的时区。",
       saveFailed: "保存确认失败，请重试。",
     },
   },
   landing: {
-    eyebrow: "面向日常成长的私人反思工具",
-    title: "理解自己的情绪，把每天的片刻变成更清晰的洞察",
+    eyebrow: "记录日常，理解长期变化",
+    title: "记录每天的状态，更了解长期的自己",
     intro:
-      "MindTrace 帮助你记录当下感受，用更温和的方式回看变化，并逐渐发现属于自己的生活模式。可选 AI 草稿仅供自我反思参考，不提供诊断、治疗、用药或紧急响应建议。",
+      "记录情绪、压力、精力、睡眠和生活事件。MindTrace 帮助你从长期记录中发现变化，并提供 AI 辅助反思和行动建议。",
     actionsLabel: "开始使用 MindTrace",
-    startFree: "免费开始",
+    startFree: "开始记录",
+    demoAction: "体验 AI 反思",
     login: "登录",
+    supportingPoints: [
+      "每天只需几分钟",
+      "长期趋势自动整理",
+      "AI 帮助总结和反思，但不会替你做决定",
+    ],
+    safetyNote:
+      "MindTrace 不是医疗诊断或治疗工具。AI 输出仅用于自我反思和低风险计划参考。",
     visualTitle: "今日 MindTrace",
     visualMood: "情绪",
     visualStress: "压力",
@@ -147,7 +164,7 @@ export const zhCN = {
     aiDemoCards: [
       {
         title: "AI 反馈",
-        body: "基于最小化的记录内容生成简短支持性反思，输出必须通过本地安全和 schema 校验。",
+        body: "基于完成反思所需的少量记录内容生成简短反馈，内容通过安全检查后才会展示。",
       },
       {
         title: "长期洞察",
@@ -183,40 +200,40 @@ export const zhCN = {
     footerEmail: "yigang2790@gmail.com",
   },
   demo: {
-    navLabel: "Demo 页面导航",
-    eyebrow: "Beta 体验",
+    navLabel: "体验页导航",
+    eyebrow: "免费体验",
     title: "免费体验一次 MindTrace AI 反思",
     intro:
-      "无需创建账号，先体验一次低风险 AI 反思。Demo 不会保存你的输入，也不会创建 Firebase 用户数据。",
+      "无需创建账号，先体验一次 AI 辅助反思。你输入的内容只用于本次体验，不会保存到个人账户。",
     showcaseEyebrow: "AI 反思预览",
     showcaseTitle: "从一个真实的日记片刻开始",
     showcaseIntro:
       "写下几句此刻在意的事情，MindTrace 会生成一段简短、低风险的反思，让你先感受它如何支持私人的自我理解。",
-    formAriaLabel: "Demo AI 反思表单",
+    formAriaLabel: "AI 反思体验表单",
     languageLabel: "反馈语言",
     inputLabel: "今天你想反思什么？",
     placeholder:
       "例如：今天下班后还是有些紧绷，我想弄清楚为什么这么难放松下来。",
     characterCount: "{current}/{maximum} 字符",
     privacyNotice:
-      "请不要输入真实身份信息、账号、联系方式或紧急求助内容。Demo 文本只用于本次 AI 反思请求，不保存到 MindTrace 数据库。",
+      "请不要输入真实身份信息、账号、联系方式或紧急求助内容。体验文本只用于生成本次 AI 反思，不会保存到 MindTrace。",
     generate: "生成 AI 反思",
     generating: "正在生成",
-    resultEyebrow: "Demo 结果",
+    resultEyebrow: "体验结果",
     resultTitle: "AI 反思结果",
     reflectionTitle: "情绪分析",
     suggestionsTitle: "简单建议",
     fallbackReflection:
-      "Demo AI 反思暂时不可用。你的 Demo 输入只是临时用于本次请求，没有保存到 MindTrace。",
+      "AI 反思暂时不可用。你输入的内容仅用于本次体验，没有保存到 MindTrace。",
     createAccount: "免费开始",
     login: "登录",
     productOverview: "了解 MindTrace 如何运作",
     startFree: "免费开始",
     remaining: "本次浏览器会话还可体验 {count} 次。",
-    limitsTitle: "Demo 限制",
+    limitsTitle: "体验说明",
     limits: [
-      "Demo 只提供有限次数体验，避免滥用。",
-      "Demo 不保存输入，也不会影响正式用户数据。",
+      "每次访问可体验有限次数。",
+      "体验内容不会保存，也不会影响已注册用户的数据。",
       "AI 内容仅供反思参考，不提供诊断、治疗、用药或紧急响应建议。",
       "创建免费账号后，可以保存反思、查看历史，并长期追踪自己的模式。",
     ],
@@ -224,63 +241,39 @@ export const zhCN = {
       required: "请先写下一点想法。",
       invalid: "输入内容不符合要求，请缩短后再试。",
       limitReached:
-        "Demo 次数已用完。你可以免费开始，在 MindTrace 中保存反思并追踪模式。",
-      generic: "暂时无法生成 Demo 反思，请稍后再试。",
+        "本次体验次数已用完。你可以创建免费账户，保存反思并持续查看自己的变化。",
+      generic: "暂时无法生成 AI 反思，请稍后再试。",
     },
   },
   home: {
-    eyebrow: "MVP 演示路径",
-    title: "从一次记录开始，看见趋势，再选择下一步",
-    intro:
-      "MindTrace 帮助成年人记录情绪、压力、精力、睡眠和生活事件，回看趋势与长期摘要。AI 相关内容仅供反思参考，不会自动替你做决定，也不是医疗诊断或治疗建议。",
-    actionsLabel: "总览页主要操作",
+    eyebrow: "个人总览",
+    title: "今天，想从哪里开始？",
+    intro: "记录当下状态，或回顾最近几天的变化。",
+    statusLabel: "今日与近期状态",
+    loading: "正在整理你的近期状态…",
+    loadFailed: "近期状态暂时无法加载，你仍然可以继续记录。",
+    todayTitle: "今日状态",
+    todayStatus: (entryCount: number) =>
+      entryCount > 0 ? `今天已记录 ${entryCount} 次` : "今天还没有记录",
+    todayBody: (entryCount: number) =>
+      entryCount > 0
+        ? "你可以回看已有记录，也可以继续补充此刻的状态。"
+        : "花几分钟记下此刻的情绪、压力、精力和睡眠。",
     primaryAction: "记录今天",
-    secondaryAction: "查看历史",
-    demoTitle: "建议演示顺序",
-    demoIntro:
-      "如果数据还不够，可以先记录几天日记；趋势和长期摘要会明确显示空日期，不会伪造为 0。",
-    demoSteps: [
-      {
-        title: "记录状态",
-        body: "保存一条今日记录，包含评分、睡眠、事件标签和可选文字。",
-        href: "/zh-CN/today",
-      },
-      {
-        title: "回看历史",
-        body: "按发生时间倒序查看记录，列表只展示安全预览。",
-        href: "/zh-CN/history",
-      },
-      {
-        title: "查看 7 天趋势",
-        body: "按用户本地日期聚合同日多条记录，缺失日期保持为空。",
-        href: "/zh-CN/trends",
-      },
-      {
-        title: "查看长期摘要",
-        body: "切换 7、14、30 天窗口，查看非诊断性的低风险回顾。",
-        href: "/zh-CN/long-term",
-      },
-      {
-        title: "创建手动计划",
-        body: "创建手动计划，或让 AI 生成需要你确认的计划建议草稿。",
-        href: "/zh-CN/plans",
-      },
-    ],
-    infoAriaLabel: "MindTrace 核心功能说明",
-    infoCards: [
-      {
-        title: "每日记录",
-        body: "记录会保存到你的个人账户中，用于查看历史和生成趋势。",
-      },
-      {
-        title: "趋势与摘要",
-        body: "趋势和摘要会按照你保存记录时的本地日期整理。",
-      },
-      {
-        title: "AI 低风险草稿",
-        body: "AI 反馈、计划建议和长期洞察都需要独立同意，只生成可选草稿或反思参考。",
-      },
-    ],
+    recentTitle: "最近状态",
+    recentStatus: (recordedDays: number, totalDays: number) =>
+      `最近 ${totalDays} 天记录了 ${recordedDays} 天`,
+    latestRecordDate: (date: string) => `最近一次记录：${date}`,
+    noRecentData: "还没有近期记录。完成第一次记录后，这里会显示简短回顾。",
+    viewInsights: "查看趋势",
+    nextTitle: "接下来",
+    nextIntro: "选择适合你此刻的下一步。",
+    historyAction: "回看历史",
+    historyBody: "查看过去的记录",
+    insightsAction: "长期回顾",
+    insightsBody: "了解一段时间内的变化",
+    plansAction: "我的计划",
+    plansBody: "查看或创建行动计划",
     aiBoundaryTitle: "AI 仅供反思参考",
     aiBoundaryBody:
       "AI 相关内容仅供反思参考，不提供诊断、治疗、用药或紧急响应建议。",
@@ -291,9 +284,14 @@ export const zhCN = {
     today: {
       eyebrow: "状态记录",
       title: "记录此刻的状态",
-      intro: "记录情绪、压力、精力、睡眠和生活事件。同一天可以保存多条记录。",
+      intro: "先完成几项简单评分；文字记录是可选的。",
     },
     form: {
+      stateSectionTitle: "此刻感受",
+      stateSectionBody: "按直觉选择最接近当前状态的分数。",
+      sleepSectionTitle: "睡眠与时间",
+      noteSectionTitle: "想多写一点吗？（可选）",
+      noteSectionBody: "可以简单记下发生了什么，也可以直接保存。",
       moodLabel: "情绪",
       moodHint: "1 表示很低，10 表示很好。",
       stressLabel: "压力",
@@ -307,8 +305,8 @@ export const zhCN = {
       sleepQualityHint: "1 表示很差，10 表示很好。",
       eventTagsLabel: "生活事件",
       eventTagsHint: "选择 1 到 5 个最相关的标签。",
-      noteLabel: "文字记录",
-      noteHint: "可选。请避免记录不必要的身份信息。",
+      noteLabel: "补充记录",
+      noteHint: "不需要写得完整，几句话也可以。",
       occurredAtLabel: "发生时间",
       occurredAtHint: "默认是当前时间，你可以按实际情况修改。",
       characters: "字符",
@@ -334,7 +332,7 @@ export const zhCN = {
       sleepHours: "请输入 0 到 24 之间的数字。",
       sleepQuality: "请输入 1 到 10 的整数。",
       eventTags: "请选择 1 到 5 个不重复的生活事件标签。",
-      note: "文字记录不能超过 5000 个 Unicode 字符。",
+      note: "文字记录不能超过 5000 个字符。",
       occurredAt: "请选择有效的发生时间。",
       invalidRequest: "部分内容不符合要求，请检查标出的字段。",
       loadFailed: "记录加载失败，请稍后重试。",
@@ -368,7 +366,6 @@ export const zhCN = {
       fullNote: "文字记录",
       createdAt: "创建时间",
       updatedAt: "更新时间",
-      revision: "版本",
       notFoundTitle: "记录不可用",
       notFoundBody: "这条记录不存在，或你没有权限查看。",
     },
@@ -395,27 +392,27 @@ export const zhCN = {
   trends: {
     eyebrow: "最近状态",
     title: "最近 7 天趋势",
-    intro:
-      "按账户当前时区查看最近 7 个本地日期。每天的数值汇总该日期下的全部记录。",
+    intro: "快速回顾最近 7 天的记录和状态变化。",
     loading: "正在加载最近 7 天趋势…",
     errorTitle: "无法加载趋势",
     errorBody: "趋势数据暂时不可用，请稍后重试。",
     emptyTitle: "最近 7 天还没有记录",
-    emptyBody:
-      "先记录几天日记后再回来查看趋势。没有记录的日期会保留为空，不会显示为 0。",
+    emptyBody: "先完成几次日常记录，之后就能在这里看到变化。",
     noData: "无记录",
     summaryTitle: (recordedDays: number, totalDays: number) =>
       `${totalDays} 天中有 ${recordedDays} 天留下记录`,
-    summaryBody: (totalEntries: number, timeZone: string) =>
-      `共汇总 ${totalEntries} 条记录，日期边界采用 ${timeZone}。`,
-    aggregationNote:
-      "同一本地日期有多条记录时，每项指标取当天全部记录的算术平均值，结果最多保留两位小数。",
+    summaryBody: (totalEntries: number) =>
+      `最近 7 天共有 ${totalEntries} 条记录。`,
+    signalsTitle: "最近一次记录",
+    latestRecordedLabel: (date: string) => `${date} 的状态概览`,
+    detailsTitle: "查看完整趋势和每日数据",
+    detailsIntro: "展开后可查看五项指标的变化和每天的详细数据。",
     chartAriaLabel: (metric: string) => `${metric}最近 7 天图表`,
     pointAriaLabel: (date: string, value: string) => `${date}：${value}`,
     scaleLabel: (min: number, max: number, unit: string) =>
       `范围 ${min}–${max}${unit}`,
-    tableTitle: "可访问数据表",
-    tableIntro: "表格列出全部 7 个本地日期；无记录日期明确标记为空。",
+    tableTitle: "每日数据",
+    tableIntro: "按日期查看各项状态；未记录的日期显示为空。",
     tableRegionLabel: "最近 7 天趋势数据表，可横向滚动",
     metrics: {
       mood: "情绪",
@@ -437,7 +434,7 @@ export const zhCN = {
     eyebrow: "长期回顾",
     title: "长期摘要",
     intro:
-      "按你的本地日期回顾最近 7、14 或 30 天的记录。摘要基于记录中的结构化信息生成，不调用 Gemini，也不会复制完整日记正文。",
+      "按你的本地日期回顾最近 7、14 或 30 天的记录。基础摘要会根据评分和生活事件标签自动整理，不会复制完整日记正文。",
     loading: "正在加载长期摘要…",
     errorTitle: "无法加载长期摘要",
     errorBody: "长期摘要暂时不可用，请稍后重试。",
@@ -453,6 +450,7 @@ export const zhCN = {
     insufficientBody:
       "这个窗口内还没有可汇总的记录。先记录几天日记后，这里会显示低风险、非诊断性的回顾。",
     commonTagsTitle: "常见生活事件",
+    commonTagCount: (count: number) => `共 ${count} 次`,
     noTags: "暂无标签可汇总。",
     patternsTitle: "简短模式",
     noPatterns: "暂无可显示的模式。",
@@ -476,16 +474,20 @@ export const zhCN = {
       dismissing: "正在忽略",
       historyTitle: "历史洞察草稿",
       emptyHistory: "还没有长期洞察草稿。",
+      statuses: {
+        draft: "待确认",
+        saved: "已保存",
+        dismissed: "已忽略",
+      },
       patternsTitle: "可能的模式",
       strengthsTitle: "可以保留的部分",
       watchPointsTitle: "可以继续观察",
       suggestionsTitle: "温和建议",
       consentRequired:
-        "需要先接受独立 AI 数据处理说明，才会向 AI Provider 发送最小化长期摘要。",
+        "需要先同意 AI 数据处理说明，系统才会发送生成洞察所需的摘要信息。",
       insufficientData:
-        "当前窗口数据不足，系统不会调用 AI Provider，也不会生成长期洞察草稿。",
-      fallback:
-        "本次没有生成可用洞察。系统已安全停止，不会显示 Provider 原始输出。",
+        "当前记录还不足以生成长期洞察。继续记录几天后再来试试。",
+      fallback: "本次未能生成可用洞察，请稍后再试。",
       generatedStatus: "已生成洞察草稿，保存前请确认内容是否适合你。",
       savedStatus: "洞察已保存。",
       dismissedStatus: "洞察已忽略。",
@@ -538,11 +540,10 @@ export const zhCN = {
       actionsTitle: "建议行动项",
       rationaleTitle: "建议依据",
       consentRequired:
-        "需要先接受独立 AI 数据处理说明，才会向 AI Provider 发送最小化摘要。",
+        "需要先同意 AI 数据处理说明，系统才会发送生成建议所需的摘要信息。",
       insufficientData:
-        "当前窗口数据不足，暂时不会调用 AI Provider，也不会生成计划草稿。",
-      fallback:
-        "本次没有生成可用草稿。系统已安全停止，不会显示 Provider 原始输出。",
+        "当前记录还不足以生成计划建议。继续记录几天后再来试试。",
+      fallback: "本次未能生成可用建议，请稍后再试。",
       generatedStatus: "已生成草稿，保存前请确认内容是否适合你。",
       savedStatus: "草稿已保存为正式计划。",
       dismissedStatus: "草稿已忽略。",
@@ -588,19 +589,19 @@ export const zhCN = {
     },
     consent: {
       title: "AI 数据处理说明",
-      body: "生成反馈时，服务端会把五项状态数值、受控标签、截断后的日记文字、locale 和非识别性趋势摘要发送给第三方 AI Provider。",
+      body: "生成反馈时，系统会把完成本次反思所需的状态评分、生活事件标签、部分日记文字和近期趋势摘要发送给第三方 AI 服务。",
       optional:
-        "AI 反馈完全可选。拒绝不会影响日记、历史或趋势功能，也不会向 AI Provider 发送内容。",
+        "AI 反馈完全可选。拒绝不会影响日记、历史或趋势功能，也不会向第三方 AI 服务发送内容。",
       dataItems: [
-        "不会发送 uid、邮箱、Cookie、token、IP 或 Firestore 路径。",
-        "Provider 可能为滥用监测保留提示词和输出。",
+        "不会发送你的邮箱、登录凭证或其他不必要的账户信息。",
+        "第三方 AI 服务可能为防止滥用而处理或保留请求和结果。",
         "你可以拒绝，并继续正常使用 MindTrace 的基础记录功能。",
       ],
       decline: "拒绝并关闭",
       accept: "同意并生成",
       saving: "正在保存选择",
       declinedStatus:
-        "你已拒绝 AI 数据处理。本条记录未发送给 AI Provider，基础记录功能仍可正常使用。",
+        "你已拒绝 AI 数据处理。本条记录不会发送给第三方 AI 服务，基础记录功能仍可正常使用。",
     },
     status: {
       generated: "支持性反馈",
@@ -610,13 +611,13 @@ export const zhCN = {
     },
     suggestionsTitle: "可以考虑",
     fallback: {
-      "not-configured": "AI Provider 尚未配置。你的日记仍已保存，可稍后再试。",
-      timeout: "AI Provider 响应超时。没有返回原始错误或不完整内容。",
-      "rate-limited": "AI Provider 当前请求较多，请稍后再试。",
-      unavailable: "AI Provider 暂时不可用，请稍后再试。",
-      blocked: "Provider 的安全过滤阻止了本次输出，已改用安全降级内容。",
-      invalid: "Provider 输出未通过本地结构或安全校验，已被丢弃。",
-      generic: "本次反馈未能安全生成，已改用安全降级内容。",
+      "not-configured": "AI 功能暂时不可用。你的日记仍已保存，可稍后再试。",
+      timeout: "AI 响应时间较长，请稍后再试。你的日记仍已保存。",
+      "rate-limited": "当前使用人数较多，请稍后再试。",
+      unavailable: "AI 暂时不可用，请稍后再试。",
+      blocked: "本次内容未能通过安全检查，因此没有展示 AI 结果。",
+      invalid: "本次 AI 结果未能通过安全检查，因此没有展示。",
+      generic: "本次未能生成可用反馈，请稍后再试。",
     },
     errors: {
       consentCheck: "无法确认 AI 同意状态，请稍后重试。",
@@ -650,10 +651,14 @@ export const zhCN = {
   settings: {
     title: "设置",
     accountSection: "账户状态",
-    timeZoneLabel: "时区",
+    timeZoneLabel: "当前时区",
     accessReady: "个人功能已启用",
     accessPending: "尚未完成成年确认和当前版本同意",
     continueConsent: "继续完成确认",
+    feedbackTitle: "你的反馈很重要",
+    feedbackBody:
+      "我们正在改进 MindTrace，希望了解哪些功能对你最有帮助，以及你最希望我们继续优化什么。",
+    feedbackAction: "帮助我们改进 MindTrace",
   },
   boundary: {
     title: "产品边界",
@@ -664,10 +669,10 @@ export const zhCN = {
       "MindTrace 不诊断任何疾病，不提供药物建议，也不替代医生、心理咨询师或其他专业人员。",
     uncertaintyTitle: "谨慎描述规律",
     uncertaintyBody:
-      "未来的 AI 反馈只会描述可能的关联，不会把相关性表述为因果关系。",
+      "AI 反馈只会描述可能的关联，不会把相关性表述为确定的因果关系。",
     controlTitle: "你控制自己的数据",
     controlBody:
-      "用户可以访问、导出和删除自己的数据。个人功能必须经过登录和服务端授权。",
+      "你的个人记录需要登录后才能访问。AI 功能需要单独同意，是否保存建议或采取行动始终由你决定。",
   },
   safety: {
     title: "危机与安全资源",

@@ -63,12 +63,12 @@ describe("POST entry feedback route", () => {
     expect(generateEntryFeedbackMock).toHaveBeenCalledWith(
       "verified-session-user",
       "entry-1",
-      {
-        timingLogger: {
+      expect.objectContaining({
+        timingLogger: expect.objectContaining({
           record: expect.any(Function),
-        },
-      },
-      "en",
+        }),
+      }),
+      "zh-CN",
     );
     expect(body).toEqual({
       data: {

@@ -135,7 +135,7 @@ describe("AI plan suggestion service", () => {
     expect(result.status).toBe("generated");
     expect(provider.calls).toHaveLength(1);
     expect(provider.calls[0]).toMatchObject({
-      locale: "en",
+      locale: "zh-CN",
       summary: {
         entryCount: 3,
         summaryWindow: 7,
@@ -150,7 +150,7 @@ describe("AI plan suggestion service", () => {
       /uid|email|Cookie|token|Firestore|entryId|note|client-user/i,
     );
     expect(mocks.getLongTermSummary).toHaveBeenCalledWith("server-user", {
-      locale: "en",
+      locale: "zh-CN",
       window: 7,
     });
     expect(mocks.createPlanSuggestionRecord).toHaveBeenCalledWith(

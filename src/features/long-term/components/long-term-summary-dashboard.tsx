@@ -424,7 +424,8 @@ export function LongTermSummaryDashboard() {
                 <ul className="entry-tags">
                   {summary.mostCommonTags.map((tag) => (
                     <li className="entry-tag" key={tag.tag}>
-                      {zhCN.journal.eventTags[tag.tag]} x {tag.count}
+                      {zhCN.journal.eventTags[tag.tag]} ·{" "}
+                      {zhCN.longTerm.commonTagCount(tag.count)}
                     </li>
                   ))}
                 </ul>
@@ -604,7 +605,8 @@ export function LongTermSummaryDashboard() {
                         }}
                         type="button"
                       >
-                        {insight.title} - {insight.status}
+                        {insight.title} ·{" "}
+                        {zhCN.longTerm.insights.statuses[insight.status]}
                       </button>
                     </li>
                   ))}

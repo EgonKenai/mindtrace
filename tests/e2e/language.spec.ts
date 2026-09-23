@@ -54,7 +54,7 @@ async function completeOnboardingWithLanguage(
   await page.locator('input[name="productBoundaryAccepted"]').check();
   await page.locator('input[name="privacyAccepted"]').check();
   await page.locator('select[name="locale"]').selectOption(locale);
-  await page.locator('input[name="timeZone"]').fill("Asia/Tokyo");
+  await page.locator('select[name="timeZone"]').selectOption("Asia/Tokyo");
 
   const [response] = await Promise.all([
     page.waitForResponse(
@@ -104,26 +104,30 @@ async function expectMainHasNoChineseText(
 }
 
 test.describe("language switcher", () => {
-  test("root path defaults to English", async ({ page }) => {
+  test("root path defaults to Simplified Chinese", async ({ page }) => {
     await page.goto("/");
-    await expect(page).toHaveURL(/\/en$/);
+    await expect(page).toHaveURL(/\/zh-CN$/);
 
     await expect(
-      page.getByRole("heading", { name: en.landing.title }),
+      page.getByRole("heading", { name: zhCN.landing.title }),
     ).toBeVisible();
-    const primaryActions = page.getByLabel(en.landing.actionsLabel);
+    const primaryActions = page.getByLabel(zhCN.landing.actionsLabel);
     await expect(
-      primaryActions.getByRole("link", { name: en.landing.startFree }),
-    ).toHaveAttribute("href", "/en/register");
+      primaryActions.getByRole("link", { name: zhCN.landing.startFree }),
+    ).toHaveAttribute("href", "/zh-CN/register");
     await expect(
-      primaryActions.getByRole("link", { name: en.landing.login }),
-    ).toHaveAttribute("href", "/en/login");
+      primaryActions.getByRole("link", { name: zhCN.landing.demoAction }),
+    ).toHaveAttribute("href", "/zh-CN/demo");
   });
 
   test("preserves the semantic path between Chinese and English", async ({
     page,
   }) => {
     await page.goto("/zh-CN/product-boundary");
+    await page
+      .locator("summary")
+      .filter({ hasText: zhCN.navigation.more })
+      .click();
     await expect(page.getByRole("link", { name: "English" })).toBeVisible();
 
     await page.getByRole("link", { name: "English" }).click();
@@ -132,6 +136,10 @@ test.describe("language switcher", () => {
       page.getByRole("heading", { name: "Product boundary" }),
     ).toBeVisible();
 
+    await page
+      .locator("summary")
+      .filter({ hasText: en.navigation.more })
+      .click();
     await page.getByRole("link", { name: "\u4e2d\u6587" }).click();
     await expect(page).toHaveURL(/\/zh-CN\/product-boundary$/);
   });
@@ -139,6 +147,10 @@ test.describe("language switcher", () => {
   test("serves the English login page", async ({ page }) => {
     await page.goto("/en/login");
     await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
+    await page
+      .locator("summary")
+      .filter({ hasText: en.navigation.more })
+      .click();
     await expect(
       page.getByRole("link", { name: "\u4e2d\u6587" }),
     ).toBeVisible();
@@ -167,7 +179,7 @@ test.describe("language switcher", () => {
     await registerForLocale(page, "en");
     await expect(
       page.getByRole("heading", {
-        name: "Confirm product boundary and privacy",
+        name: en.consent.title,
       }),
     ).toBeVisible();
     await expect(page.locator('select[name="locale"]')).toHaveValue("en");
@@ -225,6 +237,7 @@ test.describe("language switcher", () => {
     await page.keyboard.press("Escape");
 
     await page.goto("/en/trends");
+    await page.locator("details.trend-details > summary").click();
     await expect(page.getByText("Range 1–10 pts").first()).toBeVisible();
     await expectMainHasNoChineseText(page);
 

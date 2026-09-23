@@ -12,6 +12,10 @@ import {
   TrendsApiError,
 } from "@/features/trends/trends-api";
 import { getTrendsViewState } from "@/features/trends/view-state";
+import {
+  formatLocalDateLong,
+  formatTrendNumber,
+} from "@/features/trends/format";
 import { useCurrentLocale, useMessages } from "@/i18n/use-messages";
 
 export function TrendsDashboard() {
@@ -173,6 +177,9 @@ export function TrendsDashboard() {
   const recordedDays = trends.points.filter(
     (point) => point.entryCount > 0,
   ).length;
+  const latestRecordedPoint = [...trends.points]
+    .reverse()
+    .find((point) => point.entryCount > 0);
 
   return (
     <div className="trends-dashboard">
@@ -182,12 +189,7 @@ export function TrendsDashboard() {
           <h2 id="trend-summary-title">
             {messages.trends.summaryTitle(recordedDays, trends.days)}
           </h2>
-          <p>
-            {messages.trends.summaryBody(trends.totalEntries, trends.timeZone)}
-          </p>
-          <p className="trend-aggregation-note">
-            {messages.trends.aggregationNote}
-          </p>
+          <p>{messages.trends.summaryBody(trends.totalEntries)}</p>
         </div>
       </section>
 
@@ -199,22 +201,60 @@ export function TrendsDashboard() {
       )}
 
       {viewState === "ready" && (
-        <div className="trend-chart-grid">
-          {metricCharts.map((chart) => (
-            <TrendMetricChart
-              key={chart.metric}
-              label={chart.label}
-              max={chart.max}
-              metric={chart.metric}
-              min={chart.min}
-              points={trends.points}
-              unit={chart.unit}
-            />
-          ))}
-        </div>
+        <>
+          {latestRecordedPoint && (
+            <section
+              className="trend-signals"
+              aria-labelledby="trend-signals-title"
+            >
+              <div className="trend-section-heading">
+                <h2 id="trend-signals-title">{messages.trends.signalsTitle}</h2>
+                <p>
+                  {messages.trends.latestRecordedLabel(
+                    formatLocalDateLong(latestRecordedPoint.localDate, locale),
+                  )}
+                </p>
+              </div>
+              <dl>
+                {(["mood", "stress", "energy"] as const).map((metric) => (
+                  <div key={metric}>
+                    <dt>{messages.trends.metrics[metric]}</dt>
+                    <dd>
+                      {latestRecordedPoint[metric] === null
+                        ? messages.trends.noData
+                        : formatTrendNumber(
+                            latestRecordedPoint[metric],
+                            locale,
+                          )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+        </>
       )}
 
-      <TrendDataTable trends={trends} />
+      <details className="trend-details">
+        <summary>{messages.trends.detailsTitle}</summary>
+        <p>{messages.trends.detailsIntro}</p>
+        {viewState === "ready" && (
+          <div className="trend-chart-grid">
+            {metricCharts.map((chart) => (
+              <TrendMetricChart
+                key={chart.metric}
+                label={chart.label}
+                max={chart.max}
+                metric={chart.metric}
+                min={chart.min}
+                points={trends.points}
+                unit={chart.unit}
+              />
+            ))}
+          </div>
+        )}
+        <TrendDataTable trends={trends} />
+      </details>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
-import { defaultLocale } from "@/i18n/config";
+import { getMarketConfig } from "@/config/market";
 
 export default function RootPage() {
-  redirect(`/${defaultLocale}`);
+  redirect(`/${getMarketConfig().defaultLocale}`);
 }

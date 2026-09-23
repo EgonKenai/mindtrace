@@ -45,7 +45,7 @@ const chineseOutput = {
 describe("AI plan suggestion schemas and output safety", () => {
   it("accepts a valid summary window and rejects unknown fields", () => {
     expect(planSuggestionRequestSchema.parse({ summaryWindow: "14" })).toEqual({
-      locale: "en",
+      locale: "zh-CN",
       summaryWindow: 14,
     });
 

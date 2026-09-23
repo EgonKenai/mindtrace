@@ -28,7 +28,7 @@ export function NoteField({ error, onChange, value }: NoteFieldProps) {
         id="journal-note"
         name="note"
         onChange={(event) => onChange(event.target.value)}
-        rows={7}
+        rows={5}
         value={value}
       />
       <span className="note-meta">

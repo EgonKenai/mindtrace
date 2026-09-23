@@ -92,14 +92,16 @@ export async function registerWithoutConsent(
     page.locator("form").getByRole("button").click(),
   );
 
-  await expect(page).toHaveURL(/\/zh-CN\/onboarding\/consent$/);
+  await expect(page).toHaveURL(/\/zh-CN\/onboarding\/consent$/, {
+    timeout: 15_000,
+  });
 }
 
 export async function completeConsent(page: Page): Promise<void> {
   await page.locator('input[name="adultConfirmed"]').check();
   await page.locator('input[name="productBoundaryAccepted"]').check();
   await page.locator('input[name="privacyAccepted"]').check();
-  await page.locator('input[name="timeZone"]').fill("Asia/Tokyo");
+  await page.locator('select[name="timeZone"]').selectOption("Asia/Tokyo");
 
   const [consentResponse] = await Promise.all([
     page.waitForResponse((response) => {

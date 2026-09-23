@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
+import { getMarketConfig } from "@/config/market";
 import { ConsentForm } from "@/features/consent/components/consent-form";
 import {
   defaultLocale,
@@ -21,6 +22,7 @@ export default async function ConsentPage({
   const zhCN = getMessages(appLocale);
   const user = await requireSessionPage(appLocale);
   const access = await getAccessState(user.uid);
+  const market = getMarketConfig();
 
   if (access.hasProductAccess) {
     redirect(`/${appLocale}/today`);
@@ -33,7 +35,7 @@ export default async function ConsentPage({
         <h1>{zhCN.consent.title}</h1>
         <p>{zhCN.consent.intro}</p>
       </div>
-      <ConsentForm />
+      <ConsentForm fallbackTimeZone={market.defaultTimeZone} />
     </main>
   );
 }

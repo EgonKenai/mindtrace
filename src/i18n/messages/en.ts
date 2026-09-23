@@ -12,11 +12,16 @@ export const en = {
   },
   navigation: {
     ariaLabel: "Main navigation",
-    demo: "Demo",
+    closeMenu: "Close navigation menu",
+    demo: "Try it free",
     history: "History",
     insights: "Insights",
+    language: "Language switcher",
     login: "Login",
     longTerm: "Long-term",
+    menu: "Menu",
+    more: "More",
+    openMenu: "Open navigation menu",
     overview: "Overview",
     plans: "Plans",
     productBoundary: "Product boundary",
@@ -58,9 +63,12 @@ export const en = {
   },
   consent: {
     eyebrow: "First use",
-    title: "Confirm product boundary and privacy",
+    title: "Start using MindTrace",
     intro:
-      "Complete these confirmations before using private journal features. Product boundary and safety resources remain available.",
+      "Complete a few simple settings, then start recording your daily state.",
+    basicTitle: "Before you begin",
+    basicBody:
+      "MindTrace is for adults who want to record daily states and review changes over time. Please confirm the following items.",
     adultTitle: "Adult confirmation",
     adultBody:
       "MindTrace is only for users who have reached the legal adult age in their region.",
@@ -68,31 +76,32 @@ export const en = {
     boundaryTitle: "Product boundary",
     boundaryBody:
       "MindTrace is a personal journaling tool. It does not diagnose, treat, provide medication guidance, or replace professionals or emergency services.",
-    boundaryCheckbox: "I have read and understand the product boundary.",
+    boundaryCheckbox:
+      "I understand that MindTrace is not a medical diagnosis or treatment tool and does not provide medication or emergency advice.",
     privacyTitle: "Privacy notice",
     privacyBody:
       "Account email is managed by Firebase Authentication. App data is isolated by user, and full journal text is not written to ordinary application logs.",
-    privacyCheckbox: "I have read and accept the current privacy notice.",
+    privacyCheckbox: "I have read and accept the privacy notice.",
     aiTitle: "AI data processing notice",
     aiBody:
-      "When optional AI features are used, the server sends minimized journal or aggregate content to a third-party AI provider. The provider may retain prompts and outputs for abuse monitoring. MindTrace does not send account identifiers, cookies, or tokens.",
-    aiCheckbox: "I accept the current third-party AI data processing notice.",
+      "Allow MindTrace to use part of your records to generate AI-assisted reflections and suggestions. AI does not make decisions for you, and this is completely optional.",
+    aiCheckbox: "I would like to use the optional AI features.",
     aiOptionalHint:
       "This is optional. Declining does not affect journal, history, trends, long-term summaries, or manual plans.",
     languageTitle: "Display language",
-    languageBody:
-      "Choose the interface language to use after you finish confirmation.",
+    languageBody: "Choose the interface language you would like to use.",
     languageLabel: "Language",
-    languageHint:
-      "This only changes the interface language. You can still switch in the header later.",
-    timeZoneLabel: "Your time zone",
-    timeZoneHint:
-      "Used to calculate each entry's local date. You can change it later in settings.",
-    submit: "Finish confirmation",
+    languageHint: "You can still switch languages from the header later.",
+    timeZoneTitle: "Time settings",
+    timeZoneBody:
+      "MindTrace uses the time zone detected by your browser when available.",
+    timeZoneLabel: "Current time zone",
+    timeZoneHint: "Used to organize the date and time of each entry.",
+    submit: "Continue to MindTrace",
     errors: {
       incomplete: "Please complete all required confirmations.",
       invalidTimeZone:
-        "Please enter a valid IANA time zone, such as America/New_York.",
+        "Please select a valid time zone, such as China Standard Time.",
       saveFailed: "Could not save your confirmation. Please try again.",
     },
   },
@@ -103,7 +112,15 @@ export const en = {
       "MindTrace helps you record how life feels, reflect with more clarity, and notice gentle patterns over time. Optional AI drafts support self-reflection only; they are not diagnosis, treatment, medication, or emergency-response advice.",
     actionsLabel: "Start using MindTrace",
     startFree: "Start Free",
+    demoAction: "Try AI reflection",
     login: "Login",
+    supportingPoints: [
+      "A few minutes each day",
+      "Long-term trends organized automatically",
+      "AI supports reflection but does not make decisions for you",
+    ],
+    safetyNote:
+      "MindTrace is not a medical diagnosis or treatment tool. AI output is for self-reflection and low-risk planning only.",
     visualTitle: "Today in MindTrace",
     visualMood: "Mood",
     visualStress: "Stress",
@@ -241,58 +258,38 @@ export const en = {
     },
   },
   home: {
-    eyebrow: "MVP demo path",
-    title: "Record once, see patterns, then choose the next step",
-    intro:
-      "MindTrace helps adults record mood, stress, energy, sleep, and life events, then review trends and long-term summaries. AI features are optional low-risk reflection or draft suggestions. They do not make decisions for you and are not medical diagnosis or treatment.",
-    actionsLabel: "Primary overview actions",
+    eyebrow: "Personal overview",
+    title: "Where would you like to begin today?",
+    intro: "Record how you feel now, or review your recent changes.",
+    statusLabel: "Today and recent status",
+    loading: "Preparing your recent status...",
+    loadFailed:
+      "Your recent status is temporarily unavailable. You can still add a new entry.",
+    todayTitle: "Today",
+    todayStatus: (entryCount: number) =>
+      entryCount > 0
+        ? `${entryCount} ${entryCount === 1 ? "entry" : "entries"} today`
+        : "No entry today yet",
+    todayBody: (entryCount: number) =>
+      entryCount > 0
+        ? "Review what you recorded or add another check-in for this moment."
+        : "Take a few minutes to note your mood, stress, energy, and sleep.",
     primaryAction: "Record today",
-    secondaryAction: "View history",
-    demoTitle: "Suggested demo flow",
-    demoIntro:
-      "If there is not enough data yet, record a few journal entries first. Missing days stay empty and are never fabricated as zero.",
-    demoSteps: [
-      {
-        title: "Record state",
-        body: "Save one daily entry with scores, sleep, tags, and optional text.",
-        href: "/en/today",
-      },
-      {
-        title: "Review history",
-        body: "View paginated entries in occurrence-time order with safe previews.",
-        href: "/en/history",
-      },
-      {
-        title: "See 7-day trends",
-        body: "Aggregate same-day entries by local date and keep missing days empty.",
-        href: "/en/trends",
-      },
-      {
-        title: "Review long-term summary",
-        body: "Switch 7, 14, and 30 day windows for non-diagnostic summaries.",
-        href: "/en/long-term",
-      },
-      {
-        title: "Create a manual plan",
-        body: "Create plans manually, or ask AI to draft plan suggestions that require your confirmation.",
-        href: "/en/plans",
-      },
-    ],
-    infoAriaLabel: "MindTrace core feature summary",
-    infoCards: [
-      {
-        title: "Daily journal",
-        body: "Records are saved to your personal account so you can review history and generate trends.",
-      },
-      {
-        title: "Trends and summaries",
-        body: "Trends and summaries are organized by the local date when each record was saved.",
-      },
-      {
-        title: "Optional AI drafts",
-        body: "AI feedback, plan suggestions, and long-term insights require separate AI consent and remain low-risk drafts.",
-      },
-    ],
+    recentTitle: "Recent state",
+    recentStatus: (recordedDays: number, totalDays: number) =>
+      `${recordedDays} of the last ${totalDays} days recorded`,
+    latestRecordDate: (date: string) => `Latest entry: ${date}`,
+    noRecentData:
+      "No recent entries yet. A short overview will appear here after your first entry.",
+    viewInsights: "View trends",
+    nextTitle: "What next?",
+    nextIntro: "Choose the next step that feels useful right now.",
+    historyAction: "Review history",
+    historyBody: "Look back at previous entries",
+    insightsAction: "Long-term review",
+    insightsBody: "See changes across a longer period",
+    plansAction: "My plans",
+    plansBody: "Review or create an action plan",
     aiBoundaryTitle: "AI is for reflection only",
     aiBoundaryBody:
       "AI-generated content is for reflection only and does not provide diagnosis, treatment, medication, or emergency-response advice.",
@@ -305,9 +302,16 @@ export const en = {
       eyebrow: "State journal",
       title: "Record how things feel right now",
       intro:
-        "Track mood, stress, energy, sleep, and life events. You can save multiple entries on the same day.",
+        "Start with a few quick ratings. Adding a written note is optional.",
     },
     form: {
+      stateSectionTitle: "How you feel now",
+      stateSectionBody:
+        "Choose the score that feels closest to your current state.",
+      sleepSectionTitle: "Sleep and time",
+      noteSectionTitle: "Want to add more? (Optional)",
+      noteSectionBody:
+        "Add a short note about what happened, or save without one.",
       moodLabel: "Mood",
       moodHint: "1 means very low, 10 means very good.",
       stressLabel: "Stress",
@@ -321,8 +325,8 @@ export const en = {
       sleepQualityHint: "1 means very poor, 10 means very good.",
       eventTagsLabel: "Life events",
       eventTagsHint: "Choose 1 to 5 relevant tags.",
-      noteLabel: "Journal note",
-      noteHint: "Optional. Avoid unnecessary identifying details.",
+      noteLabel: "Additional note",
+      noteHint: "It does not need to be complete. A few sentences are enough.",
       occurredAtLabel: "Occurred at",
       occurredAtHint: "Defaults to now. You can adjust it to the actual time.",
       characters: "characters",
@@ -390,7 +394,6 @@ export const en = {
       fullNote: "Journal note",
       createdAt: "Created at",
       updatedAt: "Updated at",
-      revision: "Revision",
       notFoundTitle: "Entry unavailable",
       notFoundBody:
         "This entry does not exist, or you do not have access to it.",
@@ -413,14 +416,12 @@ export const en = {
     ...zhCN.trends,
     eyebrow: "Recent state",
     title: "Recent 7-day trends",
-    intro:
-      "Review the latest seven local dates in your account time zone. Same-day entries are averaged; missing dates stay empty.",
+    intro: "Quickly review your entries and changes over the last 7 days.",
     loading: "Loading recent trends...",
     errorTitle: "Could not load trends",
     errorBody: "Trend data is temporarily unavailable. Please try again later.",
     emptyTitle: "No entries in the latest 7 days",
-    emptyBody:
-      "Record a few journal entries first. Dates without entries stay empty and are not shown as zero.",
+    emptyBody: "Add a few daily entries, then return here to see what changes.",
     noData: "No entry",
     chartAriaLabel: (metric: string) => `${metric} over the recent 7 days`,
     pointAriaLabel: (date: string, value: string) => `${date}: ${value}`,
@@ -428,13 +429,16 @@ export const en = {
       `Range ${min}–${max}${unit}`,
     summaryTitle: (recordedDays: number, totalDays: number) =>
       `${recordedDays} of ${totalDays} days have entries`,
-    summaryBody: (totalEntries: number, timeZone: string) =>
-      `${totalEntries} entries summarized. Date boundaries use ${timeZone}.`,
-    aggregationNote:
-      "When a local date has multiple entries, numeric fields use the arithmetic average.",
-    tableTitle: "Accessible data table",
+    summaryBody: (totalEntries: number) =>
+      `${totalEntries} ${totalEntries === 1 ? "entry" : "entries"} in the last 7 days.`,
+    signalsTitle: "Latest entry",
+    latestRecordedLabel: (date: string) => `Status overview for ${date}`,
+    detailsTitle: "View full trends and daily data",
+    detailsIntro:
+      "Expand to view changes across all five measures and detailed daily data.",
+    tableTitle: "Daily data",
     tableIntro:
-      "The table lists all seven local dates. Missing dates are marked empty.",
+      "Review each day at a glance. Dates without entries stay empty.",
     tableRegionLabel: "Recent 7-day trend data table, horizontally scrollable",
     metrics: {
       mood: "Mood",
@@ -474,6 +478,7 @@ export const en = {
     insufficientBody:
       "There are no entries to summarize in this window. Record a few days first.",
     commonTagsTitle: "Common life events",
+    commonTagCount: (count: number) => `${count} total`,
     noTags: "No tags to summarize yet.",
     patternsTitle: "Brief patterns",
     noPatterns: "No displayable patterns yet.",
@@ -501,6 +506,11 @@ export const en = {
       dismissing: "Dismissing",
       historyTitle: "Past insight drafts",
       emptyHistory: "No long-term insight drafts yet.",
+      statuses: {
+        draft: "Awaiting review",
+        saved: "Saved",
+        dismissed: "Dismissed",
+      },
       patternsTitle: "Possible patterns",
       strengthsTitle: "Parts to keep",
       watchPointsTitle: "Things to keep observing",
@@ -683,10 +693,14 @@ export const en = {
   settings: {
     title: "Settings",
     accountSection: "Account status",
-    timeZoneLabel: "Time zone",
+    timeZoneLabel: "Current time zone",
     accessReady: "Personal features enabled",
     accessPending: "Adult confirmation and current consent are not complete",
     continueConsent: "Continue confirmation",
+    feedbackTitle: "Help us improve MindTrace",
+    feedbackBody:
+      "We are improving MindTrace and would like to understand which features help you most and what you would like us to improve next.",
+    feedbackAction: "Share feedback",
   },
   boundary: {
     title: "Product boundary",

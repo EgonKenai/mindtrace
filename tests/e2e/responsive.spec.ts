@@ -50,6 +50,7 @@ test("stage 2 pages remain responsive with extreme fictional content", async ({
 
       if (trendsResponse) {
         expect((await trendsResponse).status()).toBe(200);
+        await page.getByText("查看完整趋势和每日数据").click();
         await expect(
           page.getByRole("region", {
             name: "最近 7 天趋势数据表，可横向滚动",

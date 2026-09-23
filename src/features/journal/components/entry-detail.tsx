@@ -288,10 +288,6 @@ export function EntryDetail({ entryId }: EntryDetailProps) {
               {formatMetadataDate(entry.updatedAt, entry.timeZone, locale)}
             </dd>
           </div>
-          <div>
-            <dt>{messages.journal.detail.revision}</dt>
-            <dd>{entry.revision}</dd>
-          </div>
         </dl>
       </section>
     </>

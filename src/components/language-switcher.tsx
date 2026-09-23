@@ -22,12 +22,12 @@ function switchLocale(pathname: string, locale: AppLocale): string {
   return `/${locale}`;
 }
 
-export function LanguageSwitcher() {
+export function LanguageSwitcher({ ariaLabel }: { ariaLabel: string }) {
   const pathname = usePathname() || `/${defaultLocale}`;
   const currentLocale = pathname.split("/").filter(Boolean)[0];
 
   return (
-    <nav aria-label="Language" className="language-switcher">
+    <div aria-label={ariaLabel} className="language-switcher" role="group">
       {supportedLocales.map((locale, index) => (
         <Fragment key={locale}>
           {index > 0 ? <span aria-hidden="true"> / </span> : null}
@@ -39,6 +39,6 @@ export function LanguageSwitcher() {
           </Link>
         </Fragment>
       ))}
-    </nav>
+    </div>
   );
 }

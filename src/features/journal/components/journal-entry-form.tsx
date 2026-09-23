@@ -157,86 +157,103 @@ export function JournalEntryForm({
 
   return (
     <form className="journal-form" noValidate onSubmit={handleSubmit}>
-      <div className="score-grid">
-        <ScoreField
-          error={fieldErrors.mood}
-          hint={zhCN.journal.form.moodHint}
-          id="journal-mood"
-          label={zhCN.journal.form.moodLabel}
-          name="mood"
-          onChange={(value) => setValue("mood", value)}
-          value={values.mood}
-        />
-        <ScoreField
-          error={fieldErrors.stress}
-          hint={zhCN.journal.form.stressHint}
-          id="journal-stress"
-          label={zhCN.journal.form.stressLabel}
-          name="stress"
-          onChange={(value) => setValue("stress", value)}
-          value={values.stress}
-        />
-        <ScoreField
-          error={fieldErrors.energy}
-          hint={zhCN.journal.form.energyHint}
-          id="journal-energy"
-          label={zhCN.journal.form.energyLabel}
-          name="energy"
-          onChange={(value) => setValue("energy", value)}
-          value={values.energy}
-        />
-        <ScoreField
-          error={fieldErrors.sleepQuality}
-          hint={zhCN.journal.form.sleepQualityHint}
-          id="journal-sleep-quality"
-          label={zhCN.journal.form.sleepQualityLabel}
-          name="sleepQuality"
-          onChange={(value) => setValue("sleepQuality", value)}
-          value={values.sleepQuality}
-        />
-      </div>
-
-      <div className="journal-two-column">
-        <SleepHoursField
-          error={fieldErrors.sleepHours}
-          hint={zhCN.journal.form.sleepHoursHint}
-          id="journal-sleep-hours"
-          label={zhCN.journal.form.sleepHoursLabel}
-          onChange={(value) => setValue("sleepHours", value)}
-          value={values.sleepHours}
-        />
-        <label className="journal-field" htmlFor="journal-occurred-at">
-          <span className="journal-field-label">
-            {zhCN.journal.form.occurredAtLabel}
-          </span>
-          <input
-            aria-describedby={
-              fieldErrors.occurredAt
-                ? "journal-occurred-at-hint journal-occurred-at-error"
-                : "journal-occurred-at-hint"
-            }
-            aria-invalid={Boolean(fieldErrors.occurredAt)}
-            id="journal-occurred-at"
-            name="occurredAt"
-            onChange={(event) => setValue("occurredAt", event.target.value)}
-            required
-            type="datetime-local"
-            value={values.occurredAt}
+      <section
+        className="journal-form-section"
+        aria-labelledby="state-fields-title"
+      >
+        <div className="journal-section-heading">
+          <h2 id="state-fields-title">{zhCN.journal.form.stateSectionTitle}</h2>
+          <p>{zhCN.journal.form.stateSectionBody}</p>
+        </div>
+        <div className="score-grid">
+          <ScoreField
+            error={fieldErrors.mood}
+            hint={zhCN.journal.form.moodHint}
+            id="journal-mood"
+            label={zhCN.journal.form.moodLabel}
+            name="mood"
+            onChange={(value) => setValue("mood", value)}
+            value={values.mood}
           />
-          <small className="field-hint" id="journal-occurred-at-hint">
-            {zhCN.journal.form.occurredAtHint}
-          </small>
-          {fieldErrors.occurredAt && (
-            <small
-              className="field-error"
-              id="journal-occurred-at-error"
-              role="alert"
-            >
-              {fieldErrors.occurredAt}
+          <ScoreField
+            error={fieldErrors.stress}
+            hint={zhCN.journal.form.stressHint}
+            id="journal-stress"
+            label={zhCN.journal.form.stressLabel}
+            name="stress"
+            onChange={(value) => setValue("stress", value)}
+            value={values.stress}
+          />
+          <ScoreField
+            error={fieldErrors.energy}
+            hint={zhCN.journal.form.energyHint}
+            id="journal-energy"
+            label={zhCN.journal.form.energyLabel}
+            name="energy"
+            onChange={(value) => setValue("energy", value)}
+            value={values.energy}
+          />
+          <ScoreField
+            error={fieldErrors.sleepQuality}
+            hint={zhCN.journal.form.sleepQualityHint}
+            id="journal-sleep-quality"
+            label={zhCN.journal.form.sleepQualityLabel}
+            name="sleepQuality"
+            onChange={(value) => setValue("sleepQuality", value)}
+            value={values.sleepQuality}
+          />
+        </div>
+      </section>
+
+      <section
+        className="journal-form-section"
+        aria-labelledby="sleep-fields-title"
+      >
+        <div className="journal-section-heading">
+          <h2 id="sleep-fields-title">{zhCN.journal.form.sleepSectionTitle}</h2>
+        </div>
+        <div className="journal-two-column">
+          <SleepHoursField
+            error={fieldErrors.sleepHours}
+            hint={zhCN.journal.form.sleepHoursHint}
+            id="journal-sleep-hours"
+            label={zhCN.journal.form.sleepHoursLabel}
+            onChange={(value) => setValue("sleepHours", value)}
+            value={values.sleepHours}
+          />
+          <label className="journal-field" htmlFor="journal-occurred-at">
+            <span className="journal-field-label">
+              {zhCN.journal.form.occurredAtLabel}
+            </span>
+            <input
+              aria-describedby={
+                fieldErrors.occurredAt
+                  ? "journal-occurred-at-hint journal-occurred-at-error"
+                  : "journal-occurred-at-hint"
+              }
+              aria-invalid={Boolean(fieldErrors.occurredAt)}
+              id="journal-occurred-at"
+              name="occurredAt"
+              onChange={(event) => setValue("occurredAt", event.target.value)}
+              required
+              type="datetime-local"
+              value={values.occurredAt}
+            />
+            <small className="field-hint" id="journal-occurred-at-hint">
+              {zhCN.journal.form.occurredAtHint}
             </small>
-          )}
-        </label>
-      </div>
+            {fieldErrors.occurredAt && (
+              <small
+                className="field-error"
+                id="journal-occurred-at-error"
+                role="alert"
+              >
+                {fieldErrors.occurredAt}
+              </small>
+            )}
+          </label>
+        </div>
+      </section>
 
       <EventTagSelector
         error={fieldErrors.eventTags}
@@ -246,11 +263,20 @@ export function JournalEntryForm({
         selectedTags={values.eventTags}
       />
 
-      <NoteField
-        error={fieldErrors.note}
-        onChange={(value) => setValue("note", value)}
-        value={values.note}
-      />
+      <section
+        className="journal-form-section"
+        aria-labelledby="note-field-title"
+      >
+        <div className="journal-section-heading">
+          <h2 id="note-field-title">{zhCN.journal.form.noteSectionTitle}</h2>
+          <p>{zhCN.journal.form.noteSectionBody}</p>
+        </div>
+        <NoteField
+          error={fieldErrors.note}
+          onChange={(value) => setValue("note", value)}
+          value={values.note}
+        />
+      </section>
 
       {formError && (
         <p className="form-error" role="alert">

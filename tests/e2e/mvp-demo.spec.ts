@@ -38,7 +38,11 @@ test("MVP demo path explains core flow and keeps AI optional on mobile", async (
   ).toHaveAttribute("href", "/zh-CN/today");
   await expectNoPageOverflow(page);
 
-  await page.getByRole("link", { name: zhCN.navigation.today }).first().click();
+  await page.getByRole("button", { name: zhCN.navigation.openMenu }).click();
+  await page
+    .getByRole("navigation", { name: zhCN.navigation.ariaLabel })
+    .getByRole("link", { name: zhCN.navigation.today, exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: zhCN.journal.today.title }),
   ).toBeVisible();

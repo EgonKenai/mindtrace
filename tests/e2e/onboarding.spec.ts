@@ -39,7 +39,7 @@ test("new user completes the phase 1 authentication and consent flow", async ({
   await registrationSession;
 
   await expect(
-    page.getByRole("heading", { name: "确认产品边界与隐私" }),
+    page.getByRole("heading", { name: "开始使用 MindTrace" }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/zh-CN\/onboarding\/consent$/);
 
@@ -67,18 +67,22 @@ test("new user completes the phase 1 authentication and consent flow", async ({
   await expect(page).toHaveURL(/\/zh-CN\/onboarding\/consent$/);
 
   await page.getByLabel("我确认自己已达到所在地区的法定成年年龄。").check();
-  await page.getByLabel("我已阅读并理解产品边界。").check();
-  await page.getByLabel("我已阅读并接受当前隐私说明。").check();
+  await page
+    .getByLabel(
+      "我了解 MindTrace 不是医疗诊断或治疗工具，也不提供用药建议或紧急援助。",
+    )
+    .check();
+  await page.getByLabel("我已阅读并接受隐私说明。").check();
   await expect(
-    page.getByLabel("我同意当前版本的第三方 AI 数据处理说明。"),
+    page.getByLabel("我愿意使用可选的 AI 辅助功能。"),
   ).not.toBeChecked();
-  await page.getByLabel("你的时区").fill("Asia/Tokyo");
+  await page.getByLabel("当前时区").selectOption("Asia/Tokyo");
   const consentResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
       response.url().endsWith("/api/v1/account/consents"),
   );
-  await page.getByRole("button", { name: "完成确认" }).click();
+  await page.getByRole("button", { name: "继续使用 MindTrace" }).click();
   expect((await consentResponse).status()).toBe(201);
 
   await expect(

@@ -57,7 +57,8 @@ test("user sees multi-day journal records aggregated in recent trends", async ({
   await expect(
     page.getByRole("heading", { name: "最近 7 天趋势" }),
   ).toBeVisible();
-  await expect(page.getByText(/共汇总 3 条记录/)).toBeVisible();
+  await expect(page.getByText(/最近 7 天共有 3 条记录/)).toBeVisible();
+  await page.getByText("查看完整趋势和每日数据").click();
   await expect(page.getByRole("heading", { name: "情绪" })).toBeVisible();
 
   const sameDayRow = page.locator(
@@ -94,12 +95,13 @@ test("user sees multi-day journal records aggregated in recent trends", async ({
   await expect(page.getByText(entries[0].note)).not.toBeVisible();
 
   await page.goto("/zh-CN/trends");
+  await page.getByText("查看完整趋势和每日数据").click();
   const updatedSameDayRow = page.locator(
     `tr[data-local-date="${created[1].localDate}"]`,
   );
   await expect(updatedSameDayRow.locator("td").nth(0)).toHaveText("8");
   await expect(updatedSameDayRow.locator("td").nth(5)).toHaveText("1");
-  await expect(page.getByText(/共汇总 2 条记录/)).toBeVisible();
+  await expect(page.getByText(/最近 7 天共有 2 条记录/)).toBeVisible();
 });
 
 test("trend empty and failure states remain recoverable", async ({ page }) => {
@@ -108,6 +110,7 @@ test("trend empty and failure states remain recoverable", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "最近 7 天还没有记录" }),
   ).toBeVisible();
+  await page.getByText("查看完整趋势和每日数据").click();
   await expect(page.getByText("无记录").first()).toBeVisible();
 
   let failedOnce = false;

@@ -5,16 +5,33 @@ import { useMemo, useState, type FormEvent } from "react";
 
 import type { AppLocale } from "@/i18n/config";
 import { localeLabels, supportedLocales } from "@/i18n/config";
+import {
+  formatTimeZoneLabel,
+  getOnboardingTimeZones,
+  resolveInitialTimeZone,
+} from "@/i18n/time-zones";
 import { useCurrentLocale, useMessages } from "@/i18n/use-messages";
 
-export function ConsentForm() {
+export function ConsentForm({
+  fallbackTimeZone,
+}: {
+  fallbackTimeZone: string;
+}) {
   const router = useRouter();
   const locale = useCurrentLocale();
   const zhCN = useMessages();
   const [selectedLocale, setSelectedLocale] = useState<AppLocale>(locale);
   const defaultTimeZone = useMemo(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-    [],
+    () =>
+      resolveInitialTimeZone(
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+        fallbackTimeZone,
+      ),
+    [fallbackTimeZone],
+  );
+  const timeZoneOptions = useMemo(
+    () => getOnboardingTimeZones(defaultTimeZone),
+    [defaultTimeZone],
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -74,40 +91,20 @@ export function ConsentForm() {
   return (
     <form className="consent-form" onSubmit={handleSubmit}>
       <section className="consent-section">
-        <h2>{zhCN.consent.adultTitle}</h2>
-        <p>{zhCN.consent.adultBody}</p>
+        <h2>{zhCN.consent.basicTitle}</h2>
+        <p>{zhCN.consent.basicBody}</p>
         <label className="checkbox-field">
           <input name="adultConfirmed" required type="checkbox" />
           <span>{zhCN.consent.adultCheckbox}</span>
         </label>
-      </section>
-
-      <section className="consent-section">
-        <h2>{zhCN.consent.boundaryTitle}</h2>
-        <p>{zhCN.consent.boundaryBody}</p>
         <label className="checkbox-field">
           <input name="productBoundaryAccepted" required type="checkbox" />
           <span>{zhCN.consent.boundaryCheckbox}</span>
         </label>
-      </section>
-
-      <section className="consent-section">
-        <h2>{zhCN.consent.privacyTitle}</h2>
-        <p>{zhCN.consent.privacyBody}</p>
         <label className="checkbox-field">
           <input name="privacyAccepted" required type="checkbox" />
           <span>{zhCN.consent.privacyCheckbox}</span>
         </label>
-      </section>
-
-      <section className="consent-section">
-        <h2>{zhCN.consent.aiTitle}</h2>
-        <p>{zhCN.consent.aiBody}</p>
-        <label className="checkbox-field">
-          <input name="aiProcessingAccepted" type="checkbox" />
-          <span>{zhCN.consent.aiCheckbox}</span>
-        </label>
-        <small className="field-hint">{zhCN.consent.aiOptionalHint}</small>
       </section>
 
       <section className="consent-section">
@@ -132,16 +129,31 @@ export function ConsentForm() {
         </label>
       </section>
 
-      <label className="field">
-        <span>{zhCN.consent.timeZoneLabel}</span>
-        <input
-          defaultValue={defaultTimeZone}
-          name="timeZone"
-          required
-          type="text"
-        />
-        <small className="field-hint">{zhCN.consent.timeZoneHint}</small>
-      </label>
+      <section className="consent-section">
+        <h2>{zhCN.consent.timeZoneTitle}</h2>
+        <p>{zhCN.consent.timeZoneBody}</p>
+        <label className="field">
+          <span>{zhCN.consent.timeZoneLabel}</span>
+          <select defaultValue={defaultTimeZone} name="timeZone" required>
+            {timeZoneOptions.map((timeZone) => (
+              <option key={timeZone} value={timeZone}>
+                {formatTimeZoneLabel(timeZone, locale)}
+              </option>
+            ))}
+          </select>
+          <small className="field-hint">{zhCN.consent.timeZoneHint}</small>
+        </label>
+      </section>
+
+      <section className="consent-section">
+        <h2>{zhCN.consent.aiTitle}</h2>
+        <p>{zhCN.consent.aiBody}</p>
+        <label className="checkbox-field">
+          <input name="aiProcessingAccepted" type="checkbox" />
+          <span>{zhCN.consent.aiCheckbox}</span>
+        </label>
+        <small className="field-hint">{zhCN.consent.aiOptionalHint}</small>
+      </section>
 
       {errorMessage && (
         <p className="form-error" role="alert">
