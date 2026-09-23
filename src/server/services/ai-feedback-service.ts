@@ -64,9 +64,9 @@ class ProviderTimeoutError extends Error {
 }
 
 async function createDefaultProvider(): Promise<AiFeedbackProvider | null> {
-  const { createConfiguredAiFeedbackProvider } =
-    await import("@/server/ai/gemini-provider");
-  return createConfiguredAiFeedbackProvider();
+  const { createConfiguredFeedbackProvider } =
+    await import("@/server/ai/feedback-provider-factory");
+  return createConfiguredFeedbackProvider();
 }
 
 function serializeFeedbackResult(result: FeedbackResult): FeedbackResult {

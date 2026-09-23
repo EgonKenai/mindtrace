@@ -190,7 +190,7 @@ describe("AI feedback service orchestration", () => {
 
   it("maps provider timeout to a fixed fallback", async () => {
     const provider: AiFeedbackProvider = {
-      providerType: "slow-fake",
+      providerType: "alibaba_qwen",
       generateFeedback: () => new Promise(() => {}),
     };
 

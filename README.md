@@ -120,15 +120,26 @@ Local URLs:
 - English: http://localhost:3000/en
 - Chinese: http://localhost:3000/zh-CN
 
-Gemini requires server-side environment variables when used outside the hosted demo:
+Single-entry AI feedback defaults to Gemini when `AI_PROVIDER` is omitted. To use Gemini, configure these server-only values:
 
 ```text
+AI_PROVIDER=gemini
 GEMINI_API_KEY=
 GEMINI_MODEL=
 GEMINI_PROVIDER_TIMEOUT_MS=30000
 ```
 
-Never use a `NEXT_PUBLIC_` prefix for Gemini secrets.
+To test Alibaba Cloud Model Studio / Bailian through its OpenAI-compatible Chat Completions API, select Qwen and configure:
+
+```text
+AI_PROVIDER=qwen
+QWEN_API_KEY=
+QWEN_BASE_URL=
+QWEN_MODEL=qwen3.8-flash
+GEMINI_PROVIDER_TIMEOUT_MS=30000
+```
+
+`QWEN_BASE_URL` is the OpenAI-compatible base URL for the chosen Alibaba Cloud region/workspace and must not include `/chat/completions`. Qwen selection currently applies only to single-entry AI feedback; plan suggestions and long-term insights remain on the existing Gemini adapter. Never use a `NEXT_PUBLIC_` prefix for provider secrets.
 
 ## Testing
 

@@ -407,7 +407,9 @@ interface BillingProvider {
 
 - `src/server/ai/gemini-provider.ts` 是唯一导入 `@google/genai` 的模块，并使用 `server-only` 编译哨兵。
 - `GEMINI_API_KEY` 与 `GEMINI_MODEL` 只由服务端环境 schema 读取；缺一时 Provider factory 返回未配置状态。
-- AI feedback、AI plan suggestion 和 AI long-term insight 都通过同一 Gemini adapter 读取 `GEMINI_API_KEY`、`GEMINI_MODEL` 和 `GEMINI_PROVIDER_TIMEOUT_MS`；不得在各功能中复制独立 Gemini 配置。
+- 单条 AI feedback 通过 `AI_PROVIDER` 选择 `gemini` 或 `qwen`；未设置时继续默认 Gemini。Qwen adapter 仅从服务端读取 `QWEN_API_KEY`、`QWEN_BASE_URL` 与 `QWEN_MODEL`，并调用 Bailian 的 OpenAI-compatible Chat Completions API。
+- 两个单条反馈 adapter 共用相同的最小输入、系统安全指令、输出字段契约，以及 service 层的 schema、安全、超时与 fallback 流程。Qwen key 不进入浏览器，原始响应不写日志或持久化。
+- AI plan suggestion 和 AI long-term insight 保持现有 Gemini adapter，不受本次 provider 选择影响。三个 Gemini 功能继续读取 `GEMINI_API_KEY`、`GEMINI_MODEL` 和 `GEMINI_PROVIDER_TIMEOUT_MS`。
 - 调用 API 为无状态 `models.generateContent`，不使用 Interactions、chat、previous interaction ID、background、tools、search 或 cache。`generateContent` 不提供 `store` 字段，因此不会创建 interaction；内部状态策略显式记录 `store: false`。
 - 请求把系统指令与序列化的最小用户数据分开，使用 JSON response schema，并显式启用四类 `BLOCK_LOW_AND_ABOVE` 安全过滤。
 - SDK client 接收 service 的 AbortSignal；阶段 6B 起 service 默认以 30 秒超时中止等待，并可通过服务端 `GEMINI_PROVIDER_TIMEOUT_MS` 在有限范围内调整。429、502、503 最多额外尝试一次。
@@ -447,7 +449,7 @@ interface BillingProvider {
 
 - 单元测试：schema、日期聚合、授权 service、输出校验、风险决策矩阵、报告统计。
 - 集成测试：Firebase Auth/Firestore Emulator、repository、事务、级联删除、安全规则。
-- 契约测试：Gemini adapter 使用固定虚构响应，不在常规 CI 调用真实模型。
+- 契约测试：Gemini 与 Qwen adapter 使用固定虚构响应，不在常规 CI 调用真实模型。
 - E2E：阶段 2 覆盖注册、基础同意、同日多条、历史稳定分页、详情编辑、删除、趋势、跨用户拒绝和移动端；阶段 3C 覆盖独立 AI 同意接受/拒绝、纯文本生成、固定分流、降级、错误、单次提交、跨用户拒绝和 360px 流程。后续阶段再增加导出、报告和付费门控。
 - 安全测试：跨用户 ID、越权修改、prompt injection、诊断/药物输出、危机语料、多语言变体。
 - 所有 fixtures 使用明显虚构、匿名数据。
