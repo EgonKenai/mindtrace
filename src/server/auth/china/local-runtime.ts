@@ -1,5 +1,6 @@
 import "server-only";
 import type { ChinaFeedbackService } from "@/server/journal/china-feedback";
+import type { ChinaDeletionRuntimeConfig } from "@/server/deletion/china-deletion-http";
 import type { createIsolatedChinaAuth } from "./factory";
 import type { AccountRepository } from "@/server/data/contracts/account";
 import type { JournalRepository } from "@/server/data/contracts/journal";
@@ -12,6 +13,7 @@ export type ChinaLocalRuntime = {
     repository: JournalRepository;
     accounts: Pick<AccountRepository, "get">;
   };
+  deletion?: ChinaDeletionRuntimeConfig;
 };
 const slot = Symbol.for("mindtrace.cn.closed-runtime.v2");
 type Registration = {

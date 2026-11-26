@@ -8,6 +8,7 @@ import {
   setCookie,
   type ChinaRequestSecurity,
 } from "@/server/auth/china/security";
+import { getChinaLocalRuntime } from "@/server/auth/china/local-runtime";
 import {
   userScopeSchema,
   type UserScope,
@@ -62,6 +63,13 @@ export interface ChinaDeletionHttpDependencies {
     sessionHandle: string,
     action: ChinaDeletionAction,
   ) => Promise<VerifiedDeletionPrincipal>;
+  readonly nowSeconds?: () => number;
+  readonly recentAuthWindowSeconds?: number;
+}
+
+export interface ChinaDeletionRuntimeConfig {
+  readonly gateway: AccountDeletionGatewayPort;
+  readonly resolvePrincipal?: ChinaDeletionHttpDependencies["resolvePrincipal"];
   readonly nowSeconds?: () => number;
   readonly recentAuthWindowSeconds?: number;
 }
@@ -287,4 +295,78 @@ export async function handleChinaAccountDeletion(
     const mapped = mapErrorToHttp(error);
     return jsonResponse({ error: { code: mapped.code } }, mapped.status);
   }
+}
+
+function errorCodeOf(error: unknown): unknown {
+  return typeof error === "object" && error !== null && "code" in error
+    ? error.code
+    : undefined;
+}
+
+function parseAuthenticatedAtSeconds(raw: string): number | null {
+  const normalized = raw
+    .trim()
+    .replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T")
+    .replace(/([+-]\d{2})$/, "$1:00");
+  const parsedMs = Date.parse(normalized);
+  if (!Number.isFinite(parsedMs) || parsedMs < 0) {
+    return null;
+  }
+  return Math.floor(parsedMs / 1000);
+}
+
+export async function chinaAccountDeletionRoute(
+  request: Request,
+  action: string,
+): Promise<Response> {
+  const runtime = getChinaLocalRuntime();
+  if (!runtime?.deletion) {
+    return jsonResponse({ error: { code: "NOT_FOUND" } }, 404);
+  }
+  let requestOrigin: string;
+  try {
+    requestOrigin = new URL(request.url).origin;
+  } catch {
+    return jsonResponse({ error: { code: "INVALID_REQUEST" } }, 400);
+  }
+  if (requestOrigin !== runtime.origin) {
+    return jsonResponse({ error: { code: "INVALID_REQUEST" } }, 400);
+  }
+
+  const deletion = runtime.deletion;
+  const resolvePrincipal: ChinaDeletionHttpDependencies["resolvePrincipal"] =
+    deletion.resolvePrincipal ??
+    (async (sessionHandle) => {
+      let session;
+      try {
+        session = await runtime.flow.sessions.read(sessionHandle);
+      } catch (error) {
+        const code = errorCodeOf(error);
+        if (code === "REJECTED" || code === "INVALID_DATA") {
+          throw new ChinaDeletionHttpError("UNAUTHENTICATED");
+        }
+        throw error;
+      }
+      if (!session) {
+        throw new ChinaDeletionHttpError("UNAUTHENTICATED");
+      }
+      const authenticatedAtSeconds = parseAuthenticatedAtSeconds(
+        session.authenticatedAt,
+      );
+      if (authenticatedAtSeconds === null) {
+        throw new ChinaDeletionHttpError("UNAUTHENTICATED");
+      }
+      return {
+        scope: userScopeSchema.parse({ appUserId: session.appUserId }),
+        authenticatedAtSeconds,
+      };
+    });
+
+  return handleChinaAccountDeletion(request, action, {
+    gateway: deletion.gateway,
+    security: runtime.flow.security,
+    resolvePrincipal,
+    nowSeconds: deletion.nowSeconds,
+    recentAuthWindowSeconds: deletion.recentAuthWindowSeconds,
+  });
 }

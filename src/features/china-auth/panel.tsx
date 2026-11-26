@@ -1,7 +1,340 @@
 "use client";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { cnAuth as t } from "@/i18n/messages/cn-auth";
+
+export type ChinaDeletionTaskState =
+  | "requested"
+  | "processing"
+  | "retry_wait"
+  | "reconciliation_required"
+  | "failed";
+
+export type ChinaDeletionClientStatus =
+  | { readonly hasActiveRequest: false }
+  | {
+      readonly hasActiveRequest: true;
+      readonly deletionId: string;
+      readonly state: ChinaDeletionTaskState;
+      readonly requestedAt: string;
+      readonly scheduledAt: string;
+      readonly taskVersion: string;
+      readonly canCancel: boolean;
+    };
+
+export interface ChinaDeletionRequestResult {
+  readonly deletionId: string;
+  readonly state: "requested";
+  readonly requestedAt: string;
+  readonly scheduledAt: string;
+  readonly taskVersion: string;
+}
+
+export interface ChinaDeletionCancelResult {
+  readonly deletionId: string;
+  readonly state: "cancelled";
+  readonly cancelledAt: string;
+  readonly taskVersion: string;
+}
+
+export class ChinaDeletionClientError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+    this.name = "ChinaDeletionClientError";
+  }
+}
+
+export function mapDeletionErrorMessage(code: string): string {
+  const table = t.deletion.errors as Readonly<Record<string, string>>;
+  return table[code] ?? t.deletion.errors.UNAVAILABLE;
+}
+
+async function fetchSessionCsrf(
+  fetchImpl: typeof fetch,
+  signal?: AbortSignal,
+): Promise<string> {
+  const response = await fetchImpl("/api/cn/auth/session", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) {
+    throw new ChinaDeletionClientError(
+      response.status === 401 ? "UNAUTHENTICATED" : "UNAVAILABLE",
+    );
+  }
+  const payload = (await response.json()) as { csrf?: unknown };
+  if (typeof payload.csrf !== "string" || payload.csrf.length === 0) {
+    throw new ChinaDeletionClientError("UNAUTHENTICATED");
+  }
+  return payload.csrf;
+}
+
+async function postDeletionApi<T>(
+  action: "status" | "request" | "cancel",
+  body: Record<string, unknown>,
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<T> {
+  const csrf = await fetchSessionCsrf(fetchImpl, signal);
+  const response = await fetchImpl(`/api/cn/account/deletion/${action}`, {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    signal,
+    headers: {
+      "Content-Type": "application/json",
+      "x-mindtrace-csrf": csrf,
+    },
+    body: JSON.stringify(body),
+  });
+  let payload: { data?: T; error?: { code?: unknown } } | null = null;
+  try {
+    payload = (await response.json()) as {
+      data?: T;
+      error?: { code?: unknown };
+    };
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const code =
+      typeof payload?.error?.code === "string"
+        ? payload.error.code
+        : response.status === 401
+          ? "UNAUTHENTICATED"
+          : "UNAVAILABLE";
+    throw new ChinaDeletionClientError(code);
+  }
+  if (!payload || payload.data === undefined) {
+    throw new ChinaDeletionClientError("UNAVAILABLE");
+  }
+  return payload.data;
+}
+
+export function fetchAccountDeletionStatus(
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<ChinaDeletionClientStatus> {
+  return postDeletionApi<ChinaDeletionClientStatus>(
+    "status",
+    {},
+    fetchImpl,
+    signal,
+  );
+}
+
+export function requestAccountDeletion(
+  fetchImpl: typeof fetch = fetch,
+): Promise<ChinaDeletionRequestResult> {
+  return postDeletionApi<ChinaDeletionRequestResult>(
+    "request",
+    { confirmPermanentDeletion: true },
+    fetchImpl,
+  );
+}
+
+export function cancelAccountDeletion(
+  deletionId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ChinaDeletionCancelResult> {
+  return postDeletionApi<ChinaDeletionCancelResult>(
+    "cancel",
+    { deletionId },
+    fetchImpl,
+  );
+}
+
+export function ChinaAccountDeletionSection({
+  initialStatus,
+  fetchImpl = fetch,
+}: {
+  initialStatus?: ChinaDeletionClientStatus;
+  fetchImpl?: typeof fetch;
+}) {
+  const d = t.deletion;
+  const [status, setStatus] = useState<ChinaDeletionClientStatus | null>(
+    initialStatus ?? null,
+  );
+  const [loading, setLoading] = useState(initialStatus === undefined);
+  const [busy, setBusy] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [submittedScheduledAt, setSubmittedScheduledAt] = useState<
+    string | null
+  >(null);
+
+  useEffect(() => {
+    if (initialStatus !== undefined) return;
+    const controller = new AbortController();
+    void fetchAccountDeletionStatus(fetchImpl, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setStatus(data);
+          setErrorCode(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setErrorCode(
+          error instanceof ChinaDeletionClientError
+            ? error.code
+            : "UNAVAILABLE",
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [fetchImpl, initialStatus]);
+
+  async function refreshStatus() {
+    if (busy) return;
+    setBusy(true);
+    setErrorCode(null);
+    setFeedback("");
+    try {
+      const data = await fetchAccountDeletionStatus(fetchImpl);
+      setStatus(data);
+    } catch (error) {
+      setErrorCode(
+        error instanceof ChinaDeletionClientError ? error.code : "UNAVAILABLE",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRequest(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !confirmed) return;
+    setBusy(true);
+    setErrorCode(null);
+    setFeedback("");
+    try {
+      const result = await requestAccountDeletion(fetchImpl);
+      setSubmittedScheduledAt(result.scheduledAt);
+      setStatus({
+        hasActiveRequest: true,
+        deletionId: result.deletionId,
+        state: result.state,
+        requestedAt: result.requestedAt,
+        scheduledAt: result.scheduledAt,
+        taskVersion: result.taskVersion,
+        canCancel: true,
+      });
+      setConfirmed(false);
+      setFeedback(`${d.requestSuccess}${result.scheduledAt}`);
+    } catch (error) {
+      setErrorCode(
+        error instanceof ChinaDeletionClientError ? error.code : "UNAVAILABLE",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCancel() {
+    if (busy || !status?.hasActiveRequest || !status.canCancel) return;
+    setBusy(true);
+    setErrorCode(null);
+    setFeedback("");
+    try {
+      await cancelAccountDeletion(status.deletionId, fetchImpl);
+      setStatus({ hasActiveRequest: false });
+      setSubmittedScheduledAt(null);
+      setFeedback(d.cancelSuccess);
+    } catch (error) {
+      setErrorCode(
+        error instanceof ChinaDeletionClientError ? error.code : "UNAVAILABLE",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="cn-account-deletion-heading">
+      <h2 id="cn-account-deletion-heading">{d.title}</h2>
+      <p>{d.description}</p>
+      <p>{d.coolingOffHint}</p>
+
+      {loading ? (
+        <p role="status" aria-live="polite">
+          {d.loading}
+        </p>
+      ) : submittedScheduledAt ? (
+        <div>
+          <p role="status" aria-live="polite">
+            {feedback}
+          </p>
+          <p>
+            <Link href="/cn/auth/login">{d.reloginLink}</Link>
+          </p>
+        </div>
+      ) : status?.hasActiveRequest ? (
+        <div>
+          <h3>{d.activeTitle}</h3>
+          <dl>
+            <dt>{d.statusLabel}</dt>
+            <dd>{d.states[status.state]}</dd>
+            <dt>{d.requestedAtLabel}</dt>
+            <dd>{status.requestedAt}</dd>
+            <dt>{d.scheduledAtLabel}</dt>
+            <dd>{status.scheduledAt}</dd>
+          </dl>
+          {status.canCancel ? (
+            <button type="button" disabled={busy} onClick={handleCancel}>
+              {busy ? d.cancellingButton : d.cancelButton}
+            </button>
+          ) : (
+            <p>{d.cannotCancelHint}</p>
+          )}
+          <button type="button" disabled={busy} onClick={refreshStatus}>
+            {d.refreshButton}
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleRequest}>
+          <label>
+            <input
+              type="checkbox"
+              name="confirmPermanentDeletion"
+              checked={confirmed}
+              onChange={(event) => setConfirmed(event.target.checked)}
+              disabled={busy}
+            />
+            {d.confirmLabel}
+          </label>
+          <button type="submit" disabled={busy || !confirmed}>
+            {busy ? d.requestingButton : d.requestButton}
+          </button>
+        </form>
+      )}
+
+      {feedback && !submittedScheduledAt && (
+        <p role="status" aria-live="polite">
+          {feedback}
+        </p>
+      )}
+      {errorCode && (
+        <div role="alert">
+          <p>{mapDeletionErrorMessage(errorCode)}</p>
+          {(errorCode === "RECENT_AUTH_REQUIRED" ||
+            errorCode === "UNAUTHENTICATED") && (
+            <p>
+              <Link href="/cn/auth/login">{d.reloginLink}</Link>
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function ChinaAuthPanel({
   mode,
 }: {
@@ -119,6 +452,7 @@ export function ChinaAuthPanel({
           <button disabled={busy} onClick={logout}>
             {t.logout}
           </button>
+          <ChinaAccountDeletionSection />
         </>
       ) : (
         <form onSubmit={submit}>
