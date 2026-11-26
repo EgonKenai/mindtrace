@@ -101,7 +101,9 @@ async function fetchSessionCsrf(
   });
   if (!response.ok) {
     throw createError(
-      response.status === 401 ? "UNAUTHENTICATED" : "UNAVAILABLE",
+      response.status === 400 || response.status === 401
+        ? "UNAUTHENTICATED"
+        : "UNAVAILABLE",
     );
   }
   const payload = (await response.json()) as { csrf?: unknown };

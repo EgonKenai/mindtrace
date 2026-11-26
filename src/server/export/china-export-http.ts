@@ -178,6 +178,18 @@ async function readBoundedExportJson(
   }
 }
 
+function namedErrorCode(error: unknown, expectedName: string): string | null {
+  if (
+    !(error instanceof Error) ||
+    error.name !== expectedName ||
+    !("code" in error) ||
+    typeof error.code !== "string"
+  ) {
+    return null;
+  }
+  return error.code;
+}
+
 function mapErrorToHttp(error: unknown): {
   readonly code: ChinaExportHttpErrorCode;
   readonly status: number;
@@ -196,13 +208,21 @@ function mapErrorToHttp(error: unknown): {
     };
     return { code: error.code, status: statusMap[error.code] };
   }
-  if (error instanceof ChinaAuthError) {
-    return error.code === "INVALID"
+  const authCode =
+    error instanceof ChinaAuthError
+      ? error.code
+      : namedErrorCode(error, "ChinaAuthError");
+  if (authCode !== null) {
+    return authCode === "INVALID"
       ? { code: "INVALID_REQUEST", status: 400 }
       : { code: "UNAVAILABLE", status: 503 };
   }
-  if (error instanceof ChinaExportServiceError) {
-    switch (error.code) {
+  const serviceCode =
+    error instanceof ChinaExportServiceError
+      ? error.code
+      : namedErrorCode(error, "ChinaExportServiceError");
+  if (serviceCode !== null) {
+    switch (serviceCode) {
       case "INVALID_REQUEST":
         return { code: "INVALID_REQUEST", status: 400 };
       case "UNAUTHENTICATED":
@@ -221,8 +241,12 @@ function mapErrorToHttp(error: unknown): {
         return { code: "UNAVAILABLE", status: 503 };
     }
   }
-  if (error instanceof ChinaExportSchemaError) {
-    switch (error.code) {
+  const schemaCode =
+    error instanceof ChinaExportSchemaError
+      ? error.code
+      : namedErrorCode(error, "ChinaExportSchemaError");
+  if (schemaCode !== null) {
+    switch (schemaCode) {
       case "EXPORT_LIMIT_EXCEEDED":
         return { code: "EXPORT_LIMIT_EXCEEDED", status: 413 };
       case "EXPORT_PAYLOAD_TOO_LARGE":

@@ -76,6 +76,22 @@ describe("ChinaAccountExportSection UI & client helpers (offline)", () => {
       new ChinaExportClientError("UNAUTHENTICATED"),
     );
 
+    const revokedSessionFetch = vi.fn(async () => {
+      return Response.json({ error: "AUTHENTICATION_FAILED" }, { status: 400 });
+    }) as unknown as typeof fetch;
+
+    await expect(requestAccountExport(revokedSessionFetch)).rejects.toEqual(
+      new ChinaExportClientError("UNAUTHENTICATED"),
+    );
+
+    const unavailableSessionFetch = vi.fn(async () => {
+      return new Response(null, { status: 503 });
+    }) as unknown as typeof fetch;
+
+    await expect(requestAccountExport(unavailableSessionFetch)).rejects.toEqual(
+      new ChinaExportClientError("UNAVAILABLE"),
+    );
+
     const htmlResponseFetch = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input) === "/api/cn/auth/session") {
         return Response.json({ csrf: "synthetic-export-csrf" });

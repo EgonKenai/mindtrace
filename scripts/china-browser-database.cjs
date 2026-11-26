@@ -255,7 +255,7 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
     const deletionGateway = deletionMode
       ? new (src(
           "server/deletion/postgres-deletion-repository.ts",
-        ).PostgresDeletionGatewayRepository)(pools[3])
+        ).PostgresAccountDeletionGatewayRepository)(pools[3])
       : null;
     const exportService = exportMode
       ? new (src("server/export/china-export-service.ts").ChinaExportService)({
@@ -335,6 +335,7 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
                 journals,
                 accounts,
                 assert,
+                exportMode,
                 roleNames: roles.map((r) => r[0]),
                 record: (value) =>
                   fs.writeFileSync(

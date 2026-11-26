@@ -124,11 +124,22 @@ module.exports = async ({ context, backend, origin, step, assert }) => {
           );
           assert.equal(missingCsrf.status(), 400);
 
+          const badOrigin = await accountContext.request.post(
+            origin + "/api/cn/account/deletion/status",
+            {
+              headers: {
+                Origin: "https://attacker.invalid",
+                "x-mindtrace-csrf": (await session()).csrf,
+              },
+              data: {},
+            },
+          );
+          assert.equal(badOrigin.status(), 400);
+
           const initialStatus = await call("account/deletion/status", {});
           assert.equal(initialStatus.status(), 200);
           const statusBody = await initialStatus.json();
-          assert.equal(statusBody.data?.accountStatus, "active");
-          assert.equal(statusBody.data?.activeTask, null);
+          assert.deepEqual(statusBody.data, { hasActiveRequest: false });
 
           const rejectedConfirm = await call("account/deletion/request", {
             confirmPermanentDeletion: false,

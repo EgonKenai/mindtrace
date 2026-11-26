@@ -329,6 +329,7 @@ describe("V2 0005/0006 upgrade, inspection, and gated browser E2E", () => {
         if (url.endsWith("/api/cn/account/deletion/status")) {
           if (
             !sessionActive ||
+            headers.Origin !== origin ||
             headers["x-mindtrace-csrf"] !== "csrf-token-1"
           ) {
             return { status: () => 400 };
@@ -336,7 +337,7 @@ describe("V2 0005/0006 upgrade, inspection, and gated browser E2E", () => {
           return {
             status: () => 200,
             json: async () => ({
-              data: { accountStatus: "active", activeTask: null },
+              data: { hasActiveRequest: false },
             }),
           };
         }
@@ -456,4 +457,273 @@ Write-Output 'OFFLINE_PS_LAUNCHER_GUARDS_PASSED'`;
       );
       expect(out.trim()).toBe("OFFLINE_PS_LAUNCHER_GUARDS_PASSED");
     });
+
+  it("evidence journal accepts upgrade mode, strips secrets, and rejects unknown modes", () => {
+    const { journal } = require("../../scripts/postgres-v2-evidence.cjs") as {
+      journal: (
+        root: string,
+        directory: string,
+        mode: string,
+      ) => (record: Record<string, unknown>) => void;
+    };
+    const id = "b".repeat(32);
+    const dir = path.resolve(".tmp", `postgres-v2-${id}`);
+    expect(() => journal(process.cwd(), dir, "unknown")).toThrow(
+      "V2_EVIDENCE_SCOPE_REJECTED",
+    );
+
+    const lstat = vi
+      .spyOn(fs, "lstatSync")
+      .mockReturnValue({ isSymbolicLink: () => false } as fs.Stats);
+    const exists = vi.spyOn(fs, "existsSync").mockReturnValue(false);
+    const write = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {});
+    const rename = vi.spyOn(fs, "renameSync").mockImplementation(() => {});
+    try {
+      const save = journal(process.cwd(), dir, "upgrade");
+      save({
+        stage: "migration_5",
+        passed: true,
+        registered: true,
+        password: "SECRET_VALUE",
+        clusterId: "55433",
+      });
+      expect(write).toHaveBeenCalledOnce();
+      expect(rename).toHaveBeenCalledOnce();
+      const targetPath = rename.mock.calls[0][1] as string;
+      const body = write.mock.calls[0][1] as string;
+      expect(path.basename(targetPath)).toBe("upgrade-0001.json");
+      expect(body).not.toContain("SECRET_VALUE");
+      expect(JSON.parse(body)).toMatchObject({
+        mode: "upgrade",
+        sequence: 1,
+        stage: "migration_5",
+        passed: true,
+        registered: true,
+      });
+    } finally {
+      lstat.mockRestore();
+      exists.mockRestore();
+      write.mockRestore();
+      rename.mockRestore();
+    }
+  });
+
+  it("feedback database role-1 boundary enforces 0006 RLS + column least-privilege in exportMode and full denial otherwise", async () => {
+    const dbSource = fs.readFileSync(
+      "scripts/china-browser-database.cjs",
+      "utf8",
+    );
+    expect(dbSource).toContain("exportMode,");
+
+    const { checkRoleBoundary } =
+      require("../../scripts/china-feedback-database-tests.cjs") as {
+        checkRoleBoundary: (args: {
+          client: { query: (sql: string) => Promise<{ rows: unknown[] }> };
+          index: number;
+          exportMode: boolean;
+          assert: typeof import("node:assert/strict");
+        }) => Promise<void>;
+      };
+    const assert = (await import("node:assert/strict")).default;
+    const permDenied = () =>
+      Object.assign(new Error("permission denied"), { code: "42501" });
+
+    // Under 0006 exportMode, role 1 (mindtrace_app) gets 0 rows via RLS on SELECT result,
+    // is rejected on SELECT operation_id (42501), and is rejected on UPDATE.
+    const role1ExportClient = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes("pg_has_role")) return { rows: [{ elevated: false }] };
+        if (sql.includes("SELECT result")) return { rows: [] };
+        if (sql.includes("SELECT operation_id")) throw permDenied();
+        if (sql.startsWith("UPDATE")) throw permDenied();
+        throw new Error(`Unexpected SQL: ${sql}`);
+      }),
+    };
+    await checkRoleBoundary({
+      client: role1ExportClient,
+      index: 1,
+      exportMode: true,
+      assert,
+    });
+    expect(role1ExportClient.query).toHaveBeenCalledTimes(4);
+
+    // Without exportMode (0004), role 1 must still be rejected on SELECT result.
+    const role1LegacyClient = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes("pg_has_role")) return { rows: [{ elevated: false }] };
+        throw permDenied();
+      }),
+    };
+    await checkRoleBoundary({
+      client: role1LegacyClient,
+      index: 1,
+      exportMode: false,
+      assert,
+    });
+    expect(role1LegacyClient.query).toHaveBeenCalledTimes(3);
+
+    // Non-app roles (e.g. role 2) must still be rejected on SELECT result even in exportMode.
+    const role2ExportClient = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes("pg_has_role")) return { rows: [{ elevated: false }] };
+        throw permDenied();
+      }),
+    };
+    await checkRoleBoundary({
+      client: role2ExportClient,
+      index: 2,
+      exportMode: true,
+      assert,
+    });
+    expect(role2ExportClient.query).toHaveBeenCalledTimes(3);
+  });
+
+  it("maps cross-bundle ChinaAuthError, Export, and DeletionRepository errors without falling back to 503", async () => {
+    const { ChinaAuthError } = await import("@/server/auth/china/security");
+    expect(new ChinaAuthError("INVALID").name).toBe("ChinaAuthError");
+
+    const { userScopeSchema } = await import("@/server/data/contracts/shared");
+    const testScope = userScopeSchema.parse({ appUserId: "user-1" });
+
+    const { handleChinaAccountExport } =
+      await import("@/server/export/china-export-http");
+    const { handleChinaAccountDeletion } =
+      await import("@/server/deletion/china-deletion-http");
+
+    const foreignError = (name: string, code: string) =>
+      Object.assign(new Error(code), { name, code });
+
+    const fakeHandle = "A".repeat(43);
+    const makeRequest = (url: string, body = "{}") =>
+      new Request(url, {
+        method: "POST",
+        headers: {
+          Origin: "https://127.0.0.1:9443",
+          "Content-Type": "application/json",
+          Cookie: `__Host-mindtrace-cn-session=${fakeHandle}`,
+        },
+        body,
+      });
+
+    const exportAuthReject = await handleChinaAccountExport(
+      makeRequest("https://127.0.0.1:9443/api/cn/account/export"),
+      {
+        security: {
+          requireOrigin: () => {},
+          verify: () => {
+            throw foreignError("ChinaAuthError", "INVALID");
+          },
+        } as never,
+        resolvePrincipal: vi.fn(),
+        service: { exportAccountData: vi.fn() },
+      },
+    );
+    expect(exportAuthReject.status).toBe(400);
+
+    const exportServiceLimit = await handleChinaAccountExport(
+      makeRequest("https://127.0.0.1:9443/api/cn/account/export"),
+      {
+        security: { requireOrigin: () => {}, verify: () => {} } as never,
+        resolvePrincipal: async () => ({
+          scope: testScope,
+          authenticatedAtSeconds: 1_700_000_000,
+        }),
+        service: {
+          exportAccountData: async () => {
+            throw foreignError(
+              "ChinaExportServiceError",
+              "EXPORT_LIMIT_EXCEEDED",
+            );
+          },
+        },
+      },
+    );
+    expect(exportServiceLimit.status).toBe(413);
+
+    const deletionAuthReject = await handleChinaAccountDeletion(
+      makeRequest("https://127.0.0.1:9443/api/cn/account/deletion/status"),
+      "status",
+      {
+        security: {
+          verify: () => {
+            throw foreignError("ChinaAuthError", "INVALID");
+          },
+        } as never,
+        resolvePrincipal: vi.fn(),
+        gateway: {
+          requestDeletion: vi.fn(),
+          cancelDeletion: vi.fn(),
+          getAccountDeletionStatus: vi.fn(),
+        },
+      },
+    );
+    expect(deletionAuthReject.status).toBe(400);
+
+    const deletionCancelReject = await handleChinaAccountDeletion(
+      makeRequest(
+        "https://127.0.0.1:9443/api/cn/account/deletion/cancel",
+        JSON.stringify({ deletionId: "00000000-0000-4000-8000-000000000001" }),
+      ),
+      "cancel",
+      {
+        security: { verify: () => {} } as never,
+        resolvePrincipal: async () => ({
+          scope: testScope,
+          authenticatedAtSeconds: 1_700_000_000,
+        }),
+        nowSeconds: () => 1_700_000_010,
+        gateway: {
+          requestDeletion: vi.fn(),
+          cancelDeletion: async () => {
+            throw foreignError("DeletionRepositoryError", "CANCEL_REJECTED");
+          },
+          getAccountDeletionStatus: vi.fn(),
+        },
+      },
+    );
+    expect(deletionCancelReject.status).toBe(403);
+
+    const { handleChinaJournal } = await import("@/server/journal/china-http");
+    const foreignPgError = (category: string) =>
+      Object.assign(new Error(`POSTGRES_${category.toUpperCase()}`), {
+        name: "PostgresError",
+        category,
+      });
+
+    const journalInvalidData = await handleChinaJournal(
+      makeRequest(
+        "https://127.0.0.1:9443/api/cn/journal/get",
+        JSON.stringify({ entryId: "entry-1" }),
+      ),
+      "get",
+      {
+        security: { verify: () => {} } as never,
+        access: async () => ({ scope: testScope, timeZone: "Asia/Shanghai" }),
+        repository: {
+          get: async () => {
+            throw foreignPgError("invalid_data");
+          },
+        } as never,
+      },
+    );
+    expect(journalInvalidData.status).toBe(400);
+
+    const journalPermissionDenied = await handleChinaJournal(
+      makeRequest(
+        "https://127.0.0.1:9443/api/cn/journal/get",
+        JSON.stringify({ entryId: "entry-1" }),
+      ),
+      "get",
+      {
+        security: { verify: () => {} } as never,
+        access: async () => ({ scope: testScope, timeZone: "Asia/Shanghai" }),
+        repository: {
+          get: async () => {
+            throw foreignPgError("permission");
+          },
+        } as never,
+      },
+    );
+    expect(journalPermissionDenied.status).toBe(401);
+  });
 });

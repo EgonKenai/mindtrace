@@ -26,6 +26,15 @@ const errorCode = (error: unknown) =>
   typeof error === "object" && error !== null && "code" in error
     ? error.code
     : undefined;
+const postgresErrorCategory = (error: unknown) =>
+  error instanceof PostgresError
+    ? error.category
+    : error instanceof Error &&
+        error.name === "PostgresError" &&
+        "category" in error &&
+        typeof error.category === "string"
+      ? error.category
+      : undefined;
 const json = (data: unknown, status = 200) =>
   Response.json(data, {
     status,
@@ -139,6 +148,7 @@ export async function handleChinaJournal(
   } catch (error) {
     let code: ChinaJournalError["code"] = "UNAVAILABLE",
       status = 503;
+    const pgCategory = postgresErrorCategory(error);
     if (error instanceof ChinaJournalError) {
       code = error.code;
       status = {
@@ -152,17 +162,18 @@ export async function handleChinaJournal(
       error instanceof ZodError ||
       (error instanceof DataContractError && error.code === "INVALID_CURSOR") ||
       errorCode(error) === "INVALID_CURSOR" ||
-      (error instanceof PostgresError && error.category === "invalid_data")
+      pgCategory === "invalid_data"
     ) {
-      code = "INVALID_REQUEST";
-      status = 400;
-    } else if (error instanceof ChinaAuthError && error.code === "INVALID") {
       code = "INVALID_REQUEST";
       status = 400;
     } else if (
-      error instanceof PostgresError &&
-      error.category === "permission"
+      (error instanceof ChinaAuthError ||
+        (error instanceof Error && error.name === "ChinaAuthError")) &&
+      errorCode(error) === "INVALID"
     ) {
+      code = "INVALID_REQUEST";
+      status = 400;
+    } else if (pgCategory === "permission") {
       code = "UNAUTHENTICATED";
       status = 401;
     }

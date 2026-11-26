@@ -1,5 +1,33 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated local database tests. */
-module.exports = async ({
+async function checkRoleBoundary({ client, index, exportMode, assert }) {
+  assert.equal(
+    (
+      await client.query(
+        "SELECT pg_has_role(current_user,'mindtrace_feedback_owner','MEMBER') AS elevated",
+      )
+    ).rows[0].elevated,
+    false,
+  );
+  if (exportMode && index === 1) {
+    assert.equal(
+      (await client.query("SELECT result FROM mindtrace_feedback.entries")).rows
+        .length,
+      0,
+    );
+    await assert.rejects(
+      () => client.query("SELECT operation_id FROM mindtrace_feedback.entries"),
+      (error) => error.code === "42501",
+    );
+  } else {
+    await assert.rejects(() =>
+      client.query("SELECT result FROM mindtrace_feedback.entries"),
+    );
+  }
+  await assert.rejects(() =>
+    client.query("UPDATE mindtrace_feedback.entries SET state='failed'"),
+  );
+}
+const runFeedbackDatabaseTests = async ({
   admin,
   pool,
   scope,
@@ -8,6 +36,7 @@ module.exports = async ({
   journals,
   accounts,
   assert: originalAssert,
+  exportMode = false,
   record = () => {},
   roleNames = [
     "postgres",
@@ -307,20 +336,7 @@ module.exports = async ({
       mark(`ROLE_${index}_BOUNDARY`);
       const c = await pool(index).connect();
       try {
-        assert.equal(
-          (
-            await c.query(
-              "SELECT pg_has_role(current_user,'mindtrace_feedback_owner','MEMBER') AS elevated",
-            )
-          ).rows[0].elevated,
-          false,
-        );
-        await assert.rejects(() =>
-          c.query("SELECT result FROM mindtrace_feedback.entries"),
-        );
-        await assert.rejects(() =>
-          c.query("UPDATE mindtrace_feedback.entries SET state='failed'"),
-        );
+        await checkRoleBoundary({ client: c, index, exportMode, assert });
       } finally {
         c.release();
       }
@@ -507,3 +523,5 @@ module.exports = async ({
       throw new Error("FEEDBACK_DATABASE_ASSERTION_FAILED");
   }
 };
+runFeedbackDatabaseTests.checkRoleBoundary = checkRoleBoundary;
+module.exports = runFeedbackDatabaseTests;

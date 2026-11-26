@@ -177,6 +177,18 @@ function assertRecentAuth(
   }
 }
 
+function namedErrorCode(error: unknown, expectedName: string): string | null {
+  if (
+    !(error instanceof Error) ||
+    error.name !== expectedName ||
+    !("code" in error) ||
+    typeof error.code !== "string"
+  ) {
+    return null;
+  }
+  return error.code;
+}
+
 function mapErrorToHttp(error: unknown): {
   readonly code: ChinaDeletionHttpErrorCode;
   readonly status: number;
@@ -195,13 +207,21 @@ function mapErrorToHttp(error: unknown): {
     };
     return { code: error.code, status: statusMap[error.code] };
   }
-  if (error instanceof ChinaAuthError) {
-    return error.code === "INVALID"
+  const authCode =
+    error instanceof ChinaAuthError
+      ? error.code
+      : namedErrorCode(error, "ChinaAuthError");
+  if (authCode !== null) {
+    return authCode === "INVALID"
       ? { code: "INVALID_REQUEST", status: 400 }
       : { code: "UNAVAILABLE", status: 503 };
   }
-  if (error instanceof DeletionRepositoryError) {
-    switch (error.code) {
+  const repositoryCode =
+    error instanceof DeletionRepositoryError
+      ? error.code
+      : namedErrorCode(error, "DeletionRepositoryError");
+  if (repositoryCode !== null) {
+    switch (repositoryCode) {
       case "INVALID_ARGUMENT":
         return { code: "INVALID_REQUEST", status: 400 };
       case "REQUEST_REJECTED":

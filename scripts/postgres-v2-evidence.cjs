@@ -7,7 +7,7 @@ function journal(root, directory, mode) {
   if (
     !dir.startsWith(parent + path.sep) ||
     !/^postgres-v2-(?:recovery-)?[a-f0-9]{32}$/.test(path.basename(dir)) ||
-    !["bootstrap", "test", "inspect"].includes(mode) ||
+    !["bootstrap", "upgrade", "test", "inspect"].includes(mode) ||
     fs.lstatSync(parent).isSymbolicLink() ||
     fs.lstatSync(dir).isSymbolicLink()
   )

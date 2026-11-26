@@ -198,12 +198,28 @@ it("wires runtime.deletion fail-closed in probe mode and explicitly gated in bac
   const db = readFileSync("scripts/china-browser-database.cjs", "utf8");
   expect(runner).toContain("/api/cn/account/deletion/status");
   expect(runner).toContain("MINDTRACE_PG_DELETION_AUTHORIZATION");
-  expect(db).toContain("PostgresDeletionGatewayRepository");
+  expect(db).toContain("PostgresAccountDeletionGatewayRepository");
   expect(db).toContain("LOCAL_DELETION_ONLY");
   expect(db).toContain("mindtrace_deletion.tasks");
   expect(db).toContain("owners.has(row.app_user_id)");
   expect(db).not.toContain("cloudbase-cam-v3");
   expect(db).not.toContain("PostgresDeletionWorkerRepository");
+
+  const loadSource = require("../../scripts/china-browser-source.cjs")(
+    process.cwd(),
+  ) as (file: string) => Record<string, unknown>;
+  expect(
+    typeof loadSource("src/server/deletion/postgres-deletion-repository.ts")
+      .PostgresAccountDeletionGatewayRepository,
+  ).toBe("function");
+  expect(
+    typeof loadSource("src/server/export/postgres-export-repository.ts")
+      .PostgresExportRepository,
+  ).toBe("function");
+  expect(
+    typeof loadSource("src/server/export/china-export-service.ts")
+      .ChinaExportService,
+  ).toBe("function");
 });
 it("wires runtime.export fail-closed in probe mode and explicitly gated in backend mode", async () => {
   const envDefault = forwardBrowserAuthorizationEnv(
