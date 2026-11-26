@@ -14,6 +14,10 @@ const extendedHashes = [
     "0006_account_export_readonly.up.sql",
     "a3cb3d7abd2f0375bd7f5ae5668a092cdd11a2a8befe90ef88f60edc55293bd9",
   ],
+  [
+    "0007_feedback_outcomes_and_safety_events.up.sql",
+    "3b27bc55b04ae53bb5a174a5cbfe3c45f209a1302674c5ba296c1941022aa097",
+  ],
 ];
 const allHashes = [...hashes, ...extendedHashes];
 const passwordKeys = [
@@ -25,7 +29,7 @@ const passwordKeys = [
   "MINDTRACE_PG_PUBLIC_PASSWORD",
 ];
 function resolveTargetVersion(targetVersion = 4) {
-  if (targetVersion !== 4 && targetVersion !== 6) {
+  if (targetVersion !== 4 && targetVersion !== 6 && targetVersion !== 7) {
     throw new Error("V2_TARGET_VERSION_REJECTED");
   }
   return targetVersion;
@@ -88,7 +92,10 @@ async function bootstrap(
     unknown = false;
   try {
     const versionTarget = resolveTargetVersion(targetVersion);
-    if (applyPending && (fresh || versionTarget !== 6)) {
+    if (
+      applyPending &&
+      (fresh || (versionTarget !== 6 && versionTarget !== 7))
+    ) {
       throw new Error("V2_UPGRADE_MODE_REJECTED");
     }
     if (resume && (!fresh || (clusterId !== null && clusterId !== undefined)))
@@ -259,7 +266,15 @@ async function bootstrap(
         throw new Error("V2_REGISTRATION_REJECTED");
       const existingTables = require("./postgres-feedback-migration.cjs")
         .tables.concat("mindtrace_feedback.entries")
-        .concat(existing.length >= 5 ? ["mindtrace_deletion.tasks"] : []);
+        .concat(existing.length >= 5 ? ["mindtrace_deletion.tasks"] : [])
+        .concat(
+          existing.length >= 7
+            ? [
+                "mindtrace_feedback.suggestion_outcomes",
+                "mindtrace_feedback.safety_events",
+              ]
+            : [],
+        );
       for (const table of existingTables)
         if (
           (await bound.c.query(`SELECT count(*)::int AS n FROM ${table}`))
@@ -301,7 +316,15 @@ async function bootstrap(
       throw new Error("V2_REGISTRATION_REJECTED");
     const tables = require("./postgres-feedback-migration.cjs")
       .tables.concat("mindtrace_feedback.entries")
-      .concat(versionTarget >= 6 ? ["mindtrace_deletion.tasks"] : []);
+      .concat(versionTarget >= 6 ? ["mindtrace_deletion.tasks"] : [])
+      .concat(
+        versionTarget >= 7
+          ? [
+              "mindtrace_feedback.suggestion_outcomes",
+              "mindtrace_feedback.safety_events",
+            ]
+          : [],
+      );
     for (const table of tables)
       if (
         (await bound.c.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0]
@@ -338,7 +361,11 @@ if (require.main === module) {
   const root = path.resolve(__dirname, "..");
   if (process.argv[2] === "--check-sources") {
     try {
-      const targetVersion = process.argv.includes("--target-version=6") ? 6 : 4;
+      const targetVersion = process.argv.includes("--target-version=7")
+        ? 7
+        : process.argv.includes("--target-version=6")
+          ? 6
+          : 4;
       verifySources(root, { targetVersion });
       process.stdout.write("V2_SOURCES_VERIFIED\n");
     } catch {
@@ -407,7 +434,9 @@ if (require.main === module) {
           const applyPending = packet.applyPending === true;
           if (
             packet.mode === "upgrade" &&
-            (packet.fresh || !applyPending || targetVersion !== 6)
+            (packet.fresh ||
+              !applyPending ||
+              (targetVersion !== 6 && targetVersion !== 7))
           ) {
             throw new Error("V2_UPGRADE_MODE_REJECTED");
           }
@@ -439,6 +468,27 @@ if (require.main === module) {
             rows: logins.rows,
           });
           if (!logins.passed) throw new Error("V2_LOGIN_FAILED");
+          if (packet.verify0007 === true) {
+            if (
+              targetVersion !== 7 ||
+              packet.includeDeletion === true ||
+              packet.includeExport === true
+            ) {
+              throw new Error("V2_VERIFY_0007_REJECTED");
+            }
+            executionStage = "verify_0007";
+            const {
+              verifyP2aFeedback0007,
+            } = require("./postgres-v2-verify-0007.cjs");
+            await verifyP2aFeedback0007({
+              createClient: (c) => new Client(c),
+              secrets: packet.secrets,
+              profile,
+              report,
+            });
+            report({ stage: "suite", passed: true });
+            return;
+          }
           const browserEnv = buildV2BrowserEnv(process.env, {
             targetVersion,
             includeDeletion: packet.includeDeletion === true,

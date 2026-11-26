@@ -106,13 +106,58 @@ function makeFakeV2Client(initialVersion: number, failAtVersion?: number) {
 }
 
 describe("V2 0005/0006 upgrade, inspection, and gated browser E2E", () => {
-  it("verifies pinned SHA-256 hashes for 0001-0006 without modifying SQL files", () => {
-    const sqls = v2.verifySources(process.cwd(), { targetVersion: 6 });
-    expect(sqls).toHaveLength(6);
-    expect(v2.allHashes).toHaveLength(6);
+  it("verifies pinned SHA-256 hashes for 0001-0007 without modifying SQL files", () => {
+    const sqls6 = v2.verifySources(process.cwd(), { targetVersion: 6 });
+    expect(sqls6).toHaveLength(6);
+    const sqls7 = v2.verifySources(process.cwd(), { targetVersion: 7 });
+    expect(sqls7).toHaveLength(7);
+    expect(v2.allHashes).toHaveLength(7);
     expect(() => v2.verifySources(process.cwd(), { targetVersion: 5 })).toThrow(
       "V2_TARGET_VERSION_REJECTED",
     );
+  });
+
+  it("upgrades an existing 0006 V2 cluster to 0007 once without re-running 0001-0006", async () => {
+    const fake = makeFakeV2Client(6);
+    const result = await v2.bootstrap(fake.create, {
+      fresh: false,
+      applyPending: true,
+      targetVersion: 7,
+      clusterId: "55433",
+      secrets,
+      root: process.cwd(),
+      report: (r: Record<string, unknown>) => fake.stages.push(r),
+    });
+    expect(result).toEqual({
+      clusterId: "55433",
+      stage: "bootstrap_verified",
+      schemaVersion: 7,
+    });
+    expect(fake.applied).toEqual([7]);
+    expect(fake.registered).toHaveLength(7);
+    expect(JSON.stringify(fake.stages)).not.toContain(secrets[0]);
+  });
+
+  it("stops with V2_DATABASE_OUTCOME_UNKNOWN and no retry if 0007 fails mid-upgrade", async () => {
+    const fake = makeFakeV2Client(6, 7);
+    await expect(
+      v2.bootstrap(fake.create, {
+        fresh: false,
+        applyPending: true,
+        targetVersion: 7,
+        clusterId: "55433",
+        secrets,
+        root: process.cwd(),
+        report: (r: Record<string, unknown>) => fake.stages.push(r),
+      }),
+    ).rejects.toThrow("V2_BOOTSTRAP_FAILED");
+    expect(fake.applied).toEqual([7]);
+    expect(fake.stages.at(-1)).toMatchObject({
+      stage: "migration_7",
+      passed: false,
+      failure: "V2_DATABASE_OUTCOME_UNKNOWN",
+      retryAllowed: false,
+    });
   });
 
   it("upgrades an existing 0004 V2 cluster to 0006 once without re-running 0001-0004", async () => {
@@ -207,7 +252,7 @@ describe("V2 0005/0006 upgrade, inspection, and gated browser E2E", () => {
       }),
       secrets,
     );
-    expect(result.registrations).toHaveLength(6);
+    expect(result.registrations).toHaveLength(7);
     expect(result.registrations.every((row) => row.checksumMatches)).toBe(true);
     expect(result.counts["mindtrace_deletion.tasks"]).toBe(0);
   });
@@ -418,11 +463,16 @@ describe("V2 0005/0006 upgrade, inspection, and gated browser E2E", () => {
         "utf8",
       );
       expect(launcherSource).toContain("[switch]$UpgradeTo0006");
+      expect(launcherSource).toContain("[switch]$UpgradeTo0007");
+      expect(launcherSource).toContain("[switch]$Verify0007");
       expect(launcherSource).toContain("[switch]$IncludeDeletion");
       expect(launcherSource).toContain("[switch]$IncludeExport");
       expect(launcherSource).toContain("UPGRADE FEEDBACK V2 TO 0006");
+      expect(launcherSource).toContain("UPGRADE FEEDBACK V2 TO 0007");
+      expect(launcherSource).toContain("VERIFY FEEDBACK V2 0007");
       expect(launcherSource).toContain("NodePhase 'upgrade' $false");
       expect(launcherSource).toContain("--target-version=6");
+      expect(launcherSource).toContain("--target-version=7");
 
       const command = `$ErrorActionPreference='Stop';
 foreach($f in @('${launcherPath}','${securityPath}')){
@@ -437,17 +487,25 @@ $r2=Resolve-V2SchemaOptions $false $false $false $true $false $false;
 if($r2.mode -cne 'upgrade' -or $r2.targetVersion -ne 6 -or -not $r2.applyPending -or $r2.includeDeletion -or $r2.includeExport){throw 'OFFLINE_UPGRADE_V6_FAILED'};
 $r3=Resolve-V2SchemaOptions $false $true $false $false $true $true;
 if($r3.mode -cne 'reuse' -or $r3.targetVersion -ne 6 -or $r3.applyPending -or -not $r3.includeDeletion -or -not $r3.includeExport){throw 'OFFLINE_REUSE_V6_FAILED'};
+$r4=Resolve-V2SchemaOptions $false $false $false $false $false $false $true $false;
+if($r4.mode -cne 'upgrade' -or $r4.targetVersion -ne 7 -or -not $r4.applyPending -or $r4.verify0007){throw 'OFFLINE_UPGRADE_V7_FAILED'};
+$r5=Resolve-V2SchemaOptions $false $false $false $false $false $false $false $true;
+if($r5.mode -cne 'verify0007' -or $r5.targetVersion -ne 7 -or $r5.applyPending -or -not $r5.verify0007){throw 'OFFLINE_VERIFY_V7_FAILED'};
 $invalid=@(
-  @($false,$true,$false,$true,$false,$false,'V2_EXPLICIT_SINGLE_MODE_REQUIRED'),
-  @($false,$true,$false,$false,$false,$true,'V2_EXPORT_REQUIRES_DELETION'),
-  @($false,$false,$false,$true,$true,$false,'V2_UPGRADE_ONLY_NO_BROWSER_FLAGS'),
-  @($true,$false,$false,$false,$true,$false,'V2_ACCOUNT_E2E_REQUIRES_REUSE'),
-  @($false,$false,$true,$false,$true,$true,'V2_ACCOUNT_E2E_REQUIRES_REUSE')
+  @($false,$true,$false,$true,$false,$false,$false,$false,'V2_EXPLICIT_SINGLE_MODE_REQUIRED'),
+  @($false,$false,$false,$true,$false,$false,$true,$false,'V2_EXPLICIT_SINGLE_MODE_REQUIRED'),
+  @($false,$false,$false,$false,$false,$false,$true,$true,'V2_EXPLICIT_SINGLE_MODE_REQUIRED'),
+  @($false,$true,$false,$false,$false,$true,$false,$false,'V2_EXPORT_REQUIRES_DELETION'),
+  @($false,$false,$false,$true,$true,$false,$false,$false,'V2_UPGRADE_ONLY_NO_BROWSER_FLAGS'),
+  @($false,$false,$false,$false,$true,$false,$true,$false,'V2_UPGRADE_ONLY_NO_BROWSER_FLAGS'),
+  @($false,$false,$false,$false,$true,$false,$false,$true,'V2_VERIFY_0007_NO_BROWSER_FLAGS'),
+  @($true,$false,$false,$false,$true,$false,$false,$false,'V2_ACCOUNT_E2E_REQUIRES_REUSE'),
+  @($false,$false,$true,$false,$true,$true,$false,$false,'V2_ACCOUNT_E2E_REQUIRES_REUSE')
 );
 foreach($c in $invalid){
   $got=$null;
-  try{[void](Resolve-V2SchemaOptions $c[0] $c[1] $c[2] $c[3] $c[4] $c[5])}catch{$got=$_.Exception.Message};
-  if($got -cne $c[6]){throw ('OFFLINE_INVALID_CASE_MISMATCH:'+$c[6]+':'+$got)}
+  try{[void](Resolve-V2SchemaOptions $c[0] $c[1] $c[2] $c[3] $c[4] $c[5] $c[6] $c[7])}catch{$got=$_.Exception.Message};
+  if($got -cne $c[8]){throw ('OFFLINE_INVALID_CASE_MISMATCH:'+$c[8]+':'+$got)}
 };
 Write-Output 'OFFLINE_PS_LAUNCHER_GUARDS_PASSED'`;
       const out = execFileSync(
@@ -725,5 +783,321 @@ Write-Output 'OFFLINE_PS_LAUNCHER_GUARDS_PASSED'`;
       },
     );
     expect(journalPermissionDenied.status).toBe(401);
+  });
+
+  it("verifies 0007 catalog, RPCs, RLS, export coverage, and cascade cleanup contract offline", async () => {
+    const { verifyP2aFeedback0007 } =
+      require("../../scripts/postgres-v2-verify-0007.cjs") as {
+        verifyP2aFeedback0007: (args: {
+          createClient: (config: Record<string, unknown>) => unknown;
+          secrets: string[];
+          report: (record: Record<string, unknown>) => void;
+        }) => Promise<{
+          stage: string;
+          passed: boolean;
+          schemaVersion: number;
+          databaseCleanup: boolean;
+          checks: string[];
+        }>;
+      };
+
+    const sqlError = (code: string) =>
+      Object.assign(new Error(`PG_${code}`), { code });
+    const stages: Record<string, unknown>[] = [];
+    const outcomes = new Map<
+      string,
+      {
+        app_user_id: string;
+        entry_id: string;
+        revision: number;
+        suggestion_index: number;
+        attempted: boolean;
+        helpfulness_rating: number | null;
+      }
+    >();
+    const safetyEvents: Array<{ app_user_id: string; entry_id: string }> = [];
+    const entryOwners = new Map<string, string>();
+    const feedbackStatus = new Map<string, string>();
+
+    const createClient = (config: Record<string, unknown>) => {
+      const role = String(config.user);
+      let currentUser: string | null = null;
+      return {
+        on: () => {},
+        connect: async () => {},
+        end: async () => {},
+        query: async (sql: string, params: unknown[] = []) => {
+          if (sql === "BEGIN" || sql === "BEGIN READ ONLY") {
+            currentUser = null;
+            return { rows: [] };
+          }
+          if (sql === "COMMIT" || sql === "ROLLBACK") {
+            currentUser = null;
+            return { rows: [] };
+          }
+          if (sql.includes("mindtrace.set_local_user")) {
+            currentUser = String(params[0]);
+            return { rows: [] };
+          }
+          if (role === "postgres") {
+            if (sql.includes("FROM pg_class")) {
+              return {
+                rows: [
+                  { relname: "safety_events", ok: true },
+                  { relname: "suggestion_outcomes", ok: true },
+                ],
+              };
+            }
+            if (sql.includes("FROM pg_proc")) {
+              return {
+                rows: [
+                  { proname: "record_safety_event", ok: true },
+                  { proname: "upsert_suggestion_outcome", ok: true },
+                ],
+              };
+            }
+            if (sql.startsWith("INSERT INTO mindtrace.accounts")) {
+              expect(sql).toContain("adult_confirmed_at_seconds");
+              expect(sql).toContain("adult_confirmed_at_nanoseconds");
+              expect(sql).toContain("created_at_seconds");
+              expect(sql).toContain("created_at_nanoseconds");
+              expect(sql).toContain("updated_at_seconds");
+              expect(sql).toContain("updated_at_nanoseconds");
+              expect(sql).not.toMatch(/\b(created_at|updated_at)\b[,)]/);
+              return { rows: [] };
+            }
+            if (sql.startsWith("INSERT INTO mindtrace.product_consents")) {
+              expect(sql).toContain("privacy_version");
+              expect(sql).toContain("product_boundary_version");
+              expect(sql).toContain("accepted_at_seconds");
+              expect(sql).toContain("accepted_at_nanoseconds");
+              expect(sql).not.toMatch(/\bcreated_at\b/);
+              return { rows: [] };
+            }
+            if (
+              sql.startsWith("INSERT INTO mindtrace.ai_processing_consents")
+            ) {
+              expect(sql).toContain("ai-processing-2026-06-25-v2");
+              expect(sql).toContain("ai_processing_version");
+              expect(sql).toContain("decided_at_seconds");
+              expect(sql).toContain("decided_at_nanoseconds");
+              expect(sql).not.toMatch(/\b(created_at|updated_at)\b/);
+              return { rows: [] };
+            }
+            if (sql.startsWith("INSERT INTO mindtrace.journal_entries")) {
+              expect(sql).toContain("occurred_at_seconds");
+              expect(sql).toContain("occurred_at_nanoseconds");
+              expect(sql).toContain("created_at_seconds");
+              expect(sql).toContain("created_at_nanoseconds");
+              expect(sql).toContain("updated_at_seconds");
+              expect(sql).toContain("updated_at_nanoseconds");
+              expect(sql).not.toMatch(
+                /\b(occurred_at|created_at|updated_at)\b[,)]/,
+              );
+              entryOwners.set(String(params[1]), String(params[0]));
+              return { rows: [] };
+            }
+            if (sql.startsWith("DELETE FROM mindtrace.journal_entries")) {
+              const targetEntry = String(params[1]);
+              outcomes.delete(targetEntry);
+              for (let i = safetyEvents.length - 1; i >= 0; i--) {
+                if (safetyEvents[i].entry_id === targetEntry) {
+                  safetyEvents.splice(i, 1);
+                }
+              }
+              return { rows: [] };
+            }
+            if (sql.startsWith("DELETE FROM mindtrace.accounts")) {
+              const targets = new Set(params[0] as string[]);
+              for (const [k, v] of outcomes.entries()) {
+                if (targets.has(v.app_user_id)) outcomes.delete(k);
+              }
+              for (let i = safetyEvents.length - 1; i >= 0; i--) {
+                if (targets.has(safetyEvents[i].app_user_id)) {
+                  safetyEvents.splice(i, 1);
+                }
+              }
+              return { rows: [] };
+            }
+            if (sql.includes("FROM mindtrace_feedback.safety_events WHERE")) {
+              if (sql.includes("entry_id=$2")) {
+                const n = safetyEvents.filter(
+                  (e) =>
+                    e.app_user_id === String(params[0]) &&
+                    e.entry_id === String(params[1]),
+                ).length;
+                return { rows: [{ n }] };
+              }
+              const targets = new Set(params[0] as string[]);
+              return {
+                rows: [
+                  {
+                    n: safetyEvents.filter((e) => targets.has(e.app_user_id))
+                      .length,
+                  },
+                ],
+              };
+            }
+            if (sql.includes("count(*)::int AS n")) {
+              return { rows: [{ n: 0 }] };
+            }
+            return { rows: [] };
+          }
+
+          if (role !== "mindtrace_cn_feedback_app_test") {
+            throw sqlError("42501");
+          }
+
+          // mindtrace_app role
+          if (sql.includes("mindtrace_feedback.operation('complete'")) {
+            const parsed = JSON.parse(String(params[2])) as { status: string };
+            feedbackStatus.set(String(params[0]), parsed.status);
+            return { rows: [] };
+          }
+          if (sql.includes("mindtrace_feedback.operation(")) {
+            return { rows: [] };
+          }
+          if (sql.includes("mindtrace_feedback.upsert_suggestion_outcome")) {
+            const entryId = String(params[0]);
+            const attempted = sql.includes(",true,");
+            const ratingMatch = sql.match(/,(\d|NULL)::smallint\)/);
+            const rating =
+              ratingMatch && ratingMatch[1] !== "NULL"
+                ? Number(ratingMatch[1])
+                : null;
+            if (!attempted && rating !== null) throw sqlError("22023");
+            if (
+              entryOwners.get(entryId) !== currentUser ||
+              feedbackStatus.get(entryId) !== "generated"
+            ) {
+              throw sqlError("42501");
+            }
+            outcomes.set(entryId, {
+              app_user_id: currentUser!,
+              entry_id: entryId,
+              revision: 1,
+              suggestion_index: 0,
+              attempted,
+              helpfulness_rating: rating,
+            });
+            return {
+              rows: [
+                {
+                  value: {
+                    entryId,
+                    revision: 1,
+                    suggestionIndex: 0,
+                    attempted,
+                    helpfulnessRating: rating,
+                    updatedAt: "2026-11-26T12:00:00.000Z",
+                  },
+                },
+              ],
+            };
+          }
+          if (sql.includes("mindtrace_feedback.record_safety_event")) {
+            if (sql.includes(",1,NULL,")) throw sqlError("22023");
+            const entryId = String(params[0]);
+            if (entryOwners.get(entryId) !== currentUser) {
+              throw sqlError("42501");
+            }
+            safetyEvents.push({
+              app_user_id: currentUser!,
+              entry_id: entryId,
+            });
+            return {
+              rows: [{ id: "11111111-1111-4111-8111-111111111111" }],
+            };
+          }
+          if (sql.includes("FROM mindtrace_feedback.safety_events")) {
+            throw sqlError("42501");
+          }
+          if (
+            sql.startsWith("DELETE FROM mindtrace_feedback.suggestion_outcomes")
+          ) {
+            throw sqlError("42501");
+          }
+          if (sql.includes("FROM mindtrace_feedback.suggestion_outcomes")) {
+            if (!currentUser) return { rows: [] };
+            return {
+              rows: [...outcomes.values()].filter(
+                (row) => row.app_user_id === currentUser,
+              ),
+            };
+          }
+          return { rows: [] };
+        },
+      };
+    };
+
+    const result = await verifyP2aFeedback0007({
+      createClient,
+      secrets,
+      report: (record) => stages.push(record),
+    });
+
+    expect(result).toEqual({
+      stage: "verify_0007_passed",
+      passed: true,
+      schemaVersion: 7,
+      databaseCleanup: true,
+      checks: [
+        "catalog_force_rls_and_security_definer",
+        "seed_fictional_users_and_feedback",
+        "suggestion_outcomes_rpc_and_guards",
+        "safety_events_rpc_and_guards",
+        "rls_isolation_and_least_privilege",
+        "export_readonly_outcomes_included_safety_events_excluded",
+        "journal_and_account_cascade_delete",
+      ],
+    });
+    expect(JSON.stringify(stages)).not.toContain(secrets[0]);
+
+    // Sanitized failure reporting includes failureStage + allowlisted sqlState without secrets.
+    const failedStages: Record<string, unknown>[] = [];
+    const failingCreateClient = (config: Record<string, unknown>) => ({
+      on: () => {},
+      connect: async () => {},
+      end: async () => {},
+      query: async (sql: string) => {
+        if (String(config.user) === "postgres") {
+          if (sql.includes("FROM pg_class")) {
+            return {
+              rows: [
+                { relname: "safety_events", ok: true },
+                { relname: "suggestion_outcomes", ok: true },
+              ],
+            };
+          }
+          if (sql.includes("FROM pg_proc")) {
+            return {
+              rows: [
+                { proname: "record_safety_event", ok: true },
+                { proname: "upsert_suggestion_outcome", ok: true },
+              ],
+            };
+          }
+          if (sql.startsWith("INSERT INTO mindtrace.accounts")) {
+            throw sqlError("428C9");
+          }
+        }
+        return { rows: [] };
+      },
+    });
+    await expect(
+      verifyP2aFeedback0007({
+        createClient: failingCreateClient,
+        secrets,
+        report: (record) => failedStages.push(record),
+      }),
+    ).rejects.toThrow("PG_428C9");
+    expect(failedStages.at(-1)).toEqual({
+      stage: "verify_0007_failed",
+      passed: false,
+      failureStage: "verify_0007_seed",
+      errorCategory: "sql_failed",
+      sqlState: "428C9",
+    });
+    expect(JSON.stringify(failedStages)).not.toContain(secrets[0]);
   });
 });
