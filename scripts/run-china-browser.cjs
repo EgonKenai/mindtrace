@@ -12,6 +12,66 @@ const passwordKeys = [
   "MINDTRACE_PG_AUTH_WORKER_PASSWORD",
   "MINDTRACE_PG_PUBLIC_PASSWORD",
 ];
+
+function forwardBrowserAuthorizationEnv(sourceEnv, targetEnv) {
+  if (sourceEnv.MINDTRACE_PG_FEEDBACK_AUTHORIZATION === "LOCAL_FEEDBACK_ONLY") {
+    targetEnv.MINDTRACE_PG_FEEDBACK_AUTHORIZATION = "LOCAL_FEEDBACK_ONLY";
+  }
+  if (sourceEnv.MINDTRACE_PG_DELETION_AUTHORIZATION === "LOCAL_DELETION_ONLY") {
+    targetEnv.MINDTRACE_PG_DELETION_AUTHORIZATION = "LOCAL_DELETION_ONLY";
+  }
+  return targetEnv;
+}
+
+function buildChinaBrowserRuntimeConfig({
+  flow,
+  origin,
+  recordConsent,
+  feedback,
+  backend,
+  probeForbiddenCall,
+}) {
+  return {
+    flow,
+    origin,
+    recordConsent,
+    ...(feedback ? { feedback: feedback.service } : {}),
+    ...(backend
+      ? {
+          journal: backend.journal,
+          ...(backend.deletion ? { deletion: backend.deletion } : {}),
+        }
+      : {
+          journal: {
+            repository: {
+              create: probeForbiddenCall,
+              get: probeForbiddenCall,
+              list: probeForbiddenCall,
+              update: probeForbiddenCall,
+              delete: probeForbiddenCall,
+            },
+            accounts: { get: probeForbiddenCall },
+          },
+          deletion: {
+            gateway: {
+              requestDeletion: probeForbiddenCall,
+              cancelDeletion: probeForbiddenCall,
+              getAccountDeletionStatus: probeForbiddenCall,
+            },
+          },
+        }),
+  };
+}
+
+module.exports = {
+  buildChinaBrowserRuntimeConfig,
+  forwardBrowserAuthorizationEnv,
+};
+
+if (require.main !== module) {
+  return;
+}
+
 if (!process.argv.includes("--child")) {
   const probe = process.argv.includes("--probe");
   const env = {
@@ -49,10 +109,7 @@ if (!process.argv.includes("--child")) {
       ])
         env[k] = process.env[k];
     }
-    if (
-      process.env.MINDTRACE_PG_FEEDBACK_AUTHORIZATION === "LOCAL_FEEDBACK_ONLY"
-    )
-      env.MINDTRACE_PG_FEEDBACK_AUTHORIZATION = "LOCAL_FEEDBACK_ONLY";
+    forwardBrowserAuthorizationEnv(process.env, env);
     env.MINDTRACE_PG_CHINA_BROWSER_AUTHORIZATION = "LOCAL_BROWSER_ONLY";
   }
   const result = spawnSync(
@@ -241,26 +298,16 @@ async function main() {
   const feedback = backend?.createFeedback
     ? backend.createFeedback(flow)
     : undefined;
-  remove = runtime.installChinaLocalRuntime({
-    flow,
-    origin: server.origin,
-    recordConsent: options.recordConsent,
-    ...(feedback ? { feedback: feedback.service } : {}),
-    ...(backend
-      ? { journal: backend.journal }
-      : {
-          journal: {
-            repository: {
-              create: options.sql.call,
-              get: options.sql.call,
-              list: options.sql.call,
-              update: options.sql.call,
-              delete: options.sql.call,
-            },
-            accounts: { get: options.sql.call },
-          },
-        }),
-  });
+  remove = runtime.installChinaLocalRuntime(
+    buildChinaBrowserRuntimeConfig({
+      flow,
+      origin: server.origin,
+      recordConsent: options.recordConsent,
+      feedback,
+      backend,
+      probeForbiddenCall: options.sql.call,
+    }),
+  );
   const proof = runtime.chinaRuntimeProof();
   await step("compiled_page_api_same_runtime", async () => {
     evidence.runtimeProof = { expected: proof };
@@ -311,6 +358,11 @@ async function main() {
         { data: {}, headers: { Origin: server.origin } },
       );
       assert.equal(r.status(), 400);
+      const deletionStatus = await context.request.post(
+        server.origin + "/api/cn/account/deletion/status",
+        { data: {}, headers: { Origin: server.origin } },
+      );
+      assert.equal(deletionStatus.status(), 400);
       assert.equal(evidence.probeForbiddenCalls ?? 0, 0);
     });
   if (evidence.probe)

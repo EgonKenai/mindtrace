@@ -58,12 +58,32 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
   ];
   const feedbackMode =
     process.env.MINDTRACE_PG_FEEDBACK_AUTHORIZATION === "LOCAL_FEEDBACK_ONLY";
+  const deletionMode =
+    process.env.MINDTRACE_PG_DELETION_AUTHORIZATION === "LOCAL_DELETION_ONLY";
+  if (deletionMode && !feedbackMode) {
+    throw new Error("DELETION_REQUIRES_FEEDBACK_MODE");
+  }
   if (feedbackMode) {
     migrations.push([
       "0004_entry_feedback.up.sql",
       require("./postgres-feedback-migration.cjs").hashes[3][1],
     ]);
     tables.push("mindtrace_feedback.entries");
+  }
+  if (deletionMode) {
+    const deletionSqlHash = crypto
+      .createHash("sha256")
+      .update(
+        fs.readFileSync(
+          path.join(
+            root,
+            "db/postgres/migrations/0005_account_deletion.up.sql",
+          ),
+        ),
+      )
+      .digest("hex");
+    migrations.push(["0005_account_deletion.up.sql", deletionSqlHash]);
+    tables.push("mindtrace_deletion.tasks");
   }
   const pools = [];
   let auth, lease;
@@ -213,6 +233,11 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
           "server/data/postgres/feedback-repository.ts",
         ).PostgresFeedbackRepository)(corePool("application", 1))
       : null;
+    const deletionGateway = deletionMode
+      ? new (src(
+          "server/deletion/postgres-deletion-repository.ts",
+        ).PostgresDeletionGatewayRepository)(pools[3])
+      : null;
     const journalIds = new Set();
     let journalUnavailable = false;
     const journalRepository = {};
@@ -299,6 +324,7 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
           }
         : {}),
       journal: { repository: journalRepository, accounts },
+      ...(deletionGateway ? { deletion: { gateway: deletionGateway } } : {}),
       journalFailure: (enabled) => {
         journalUnavailable = enabled;
       },
@@ -363,6 +389,14 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
             )
           ).rows)
             assert.ok(owners.has(row.app_user_id));
+        if (deletionMode) {
+          for (const row of (
+            await admin.query(
+              "SELECT app_user_id FROM mindtrace_deletion.tasks",
+            )
+          ).rows)
+            assert.ok(row.app_user_id && owners.has(row.app_user_id));
+        }
         for (const table of tables.slice(0, 6)) {
           if (table === "mindtrace.journal_entries") {
             assert.equal(
@@ -389,6 +423,13 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
           )
         ).rows)
           assert.ok(buckets.has(row.bucket_hmac.toString("hex")));
+        if (deletionMode) {
+          for (const owner of owners)
+            await admin.query(
+              "DELETE FROM mindtrace_deletion.tasks WHERE app_user_id=$1",
+              [owner],
+            );
+        }
         for (const owner of owners)
           await admin.query(
             "DELETE FROM mindtrace.accounts WHERE app_user_id=$1",

@@ -326,26 +326,29 @@ flowchart TD
 
 ---
 
-## 10. 实施落盘清单与分层验收核对（P1-C Step 1–6C-5）
+## 10. 实施落盘清单与分层验收核对（P1-C Step 1–7B）
 
 ### 10.1 已落盘文件索引
 
-| 层次            | 文件路径                                                                                                                    | 职责与边界                                                                                         |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 数据库迁移      | `db/postgres/migrations/0005_account_deletion.up.sql`                                                                       | 双状态机、`mindtrace_deletion` 受控函数、最小权限角色矩阵、8 表 `FORCE RLS` 级联与 `0001` 前向兼容 |
-| 数据库回滚      | `db/postgres/migrations/0005_account_deletion.down.sql`                                                                     | 仅限显式目标钉选与校验和门禁的受控回滚脚本（未在 V2 执行）                                         |
-| 业务冻结屏障    | `src/server/data/postgres/transaction.ts`                                                                                   | `runActive()` 事务内 `FOR UPDATE` 账户行锁与 `status = 'active'` 校验                              |
-| CAM V3 管理面   | `src/server/deletion/cloudbase-cam-v3.ts`                                                                                   | 独立 `server-only` `TC3-HMAC-SHA256` 签名器、仅允许 `DeleteUsers`/`DescribeUserList`、PII 剥离     |
-| 删除 Repository | `src/server/deletion/postgres-deletion-repository.ts`                                                                       | 角色分离的 Gateway / Worker 受控函数封装、零直表 SQL、`bigint` CAS fencing、脱敏错误               |
-| 删除 Worker     | `src/server/deletion/deletion-worker-service.ts`                                                                            | 严格状态机编排、`delete_dispatched` 禁止自动重发 `DeleteUsers`、指数退避与零 PII 摘要              |
-| 用户侧 HTTP     | `src/server/deletion/china-deletion-http.ts`                                                                                | `status`/`request`/`cancel` 同源 Origin/CSRF、近期认证窗口、二次确认与立即清会话 Cookie            |
-| 离线单测        | `tests/unit/deletion-migration.test.ts` 等 6 个文件                                                                         | 48/48 离线单测覆盖迁移静态门禁、CAM V3、Repository、Worker、HTTP 与安全隔离                        |
-| 隔离 PG 16 集成 | `tests/postgres/deletion.test.sql`、`tests/postgres/deletion-e2e.integration.test.ts`、`scripts/test-postgres-deletion.ps1` | 临时独立本地 PG 16（`127.0.0.1:55434` / `mindtrace_deletion_test`）7/7 端到端回归                  |
+| 层次               | 文件路径                                                                                                                    | 职责与边界                                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 数据库迁移         | `db/postgres/migrations/0005_account_deletion.up.sql`                                                                       | 双状态机、`mindtrace_deletion` 受控函数、最小权限角色矩阵、8 表 `FORCE RLS` 级联与 `0001` 前向兼容                             |
+| 数据库回滚         | `db/postgres/migrations/0005_account_deletion.down.sql`                                                                     | 仅限显式目标钉选与校验和门禁的受控回滚脚本（未在 V2 执行）                                                                     |
+| 业务冻结屏障       | `src/server/data/postgres/transaction.ts`                                                                                   | `runActive()` 事务内 `FOR UPDATE` 账户行锁与 `status = 'active'` 校验                                                          |
+| CAM V3 管理面      | `src/server/deletion/cloudbase-cam-v3.ts`                                                                                   | 独立 `server-only` `TC3-HMAC-SHA256` 签名器、仅允许 `DeleteUsers`/`DescribeUserList`、PII 剥离                                 |
+| 删除 Repository    | `src/server/deletion/postgres-deletion-repository.ts`                                                                       | 角色分离的 Gateway / Worker 受控函数封装、零直表 SQL、`bigint` CAS fencing、脱敏错误                                           |
+| 删除 Worker        | `src/server/deletion/deletion-worker-service.ts`                                                                            | 严格状态机编排、`delete_dispatched` 禁止自动重发 `DeleteUsers`、指数退避与零 PII 摘要                                          |
+| 用户侧 HTTP 与装配 | `src/server/deletion/china-deletion-http.ts`、`src/server/auth/china/local-runtime.ts`                                      | `status`/`request`/`cancel` 同源 Origin/CSRF、近期认证窗口、二次确认与清会话 Cookie；`chinaAccountDeletionRoute` 运行态适配器  |
+| Next.js API 路由   | `src/app/api/cn/account/deletion/[action]/route.ts`                                                                         | 挂载中国大陆版 `POST /api/cn/account/deletion/{status,request,cancel}`，仅依赖运行态 `deletion` 槽，不引入 Firebase 或管理凭据 |
+| 前端交互与文案     | `src/features/china-auth/panel.tsx`、`src/i18n/messages/cn-auth.ts`                                                         | `/cn/auth/overview` 个人入口嵌入 `ChinaAccountDeletionSection`：状态展示、二次确认申请、冷静期撤销、刷新与简体中文错误码映射   |
+| 本地测试宿主装配   | `scripts/run-china-browser.cjs`、`scripts/china-browser-database.cjs`                                                       | `--probe` 离线模式 fail-closed 桩与 `/api/cn/account/deletion/status` 探针校验；真实库模式需显式 `LOCAL_DELETION_ONLY` 门禁    |
+| 离线单测           | `tests/unit/china-deletion-http.test.ts`、`tests/unit/china-browser-tools.test.ts` 等 7 个文件                              | 覆盖迁移静态门禁、CAM V3、Repository、Worker、App Router 路由、前端 CSRF/SSR 简体中文渲染与本地测试宿主离线装配                |
+| 隔离 PG 16 集成    | `tests/postgres/deletion.test.sql`、`tests/postgres/deletion-e2e.integration.test.ts`、`scripts/test-postgres-deletion.ps1` | 临时独立本地 PG 16（`127.0.0.1:55434` / `mindtrace_deletion_test`）7/7 端到端回归                                              |
 
 ### 10.2 分层验收核对（严禁混淆验收层级）
 
 - **已通过（离线层）**：
-  - 删除模块全部 6 个离线单测文件（48/48）、Prettier、ESLint（`--max-warnings=0`）、`tsc --noEmit`、PowerShell AST 语法检查全绿。
+  - 删除模块 + 中国大陆版路由/宿主边界全部相关离线单测文件（含 `china-deletion-http.test.ts` 13/13 与 `china-browser-tools.test.ts`）、Prettier、ESLint（`--max-warnings=0`）、`tsc --noEmit`、PowerShell AST 语法检查全绿。
 - **已通过（真实本地 PG 16.16 临时隔离库，`127.0.0.1:55434`，Mock CloudBase）**：
   - `scripts/test-postgres-deletion.ps1 -AuthorizeLocalDeletionTest` 7/7 全绿（`Passed=true`、`Stopped=true`、`ClusterCleaned=true`、`Error=null`），实测证据保留在 `.tmp/postgres-deletion-e660bdd02c2e4c47bbb3bc5b36ac71f1/result.json`。
   - 覆盖：`0001–0005` 迁移、8 表 `FORCE RLS` 级联删除与旁观账户零误伤、down 迁移门禁、双连接冻结屏障锁等待、双连接取消 vs 领取串行化、迟到 Worker CAS fencing，以及完整 TypeScript Gateway + Worker + Repo + Mock CAM V3 端到端链路。
@@ -354,4 +357,4 @@ flowchart TD
   - 二轮脱敏证据 `.tmp/cloudbase-cam-probe-cfb53201b5c94e4ba528ff4affffcab6/result.json` 验证 `preDeleteDescribe`（`Uid` 精确匹配）、`firstDelete`（`SuccessCount: 1, FailedCount: 0`）、`postDeleteReconciliation`（649ms 内 `Total: 0`）与 `repeatDelete`（HTTP 200 `{ SuccessCount: 0, FailedCount: 1 }`），4/4 `strictSchemaAccepted: true`。
 - **尚未执行（上线前阻断项）**：
   1. **产品/法务拍板**：Tombstone（当前默认不启用）与 `completed` / `failed` 审计记录 TTL。
-  2. **运行载体与部署**：`0005` 尚未应用到固定 V2 集群（`55433`）；Next.js 生产路由挂载、Worker 宿主调度与生产 CAM 凭据密钥管理待上述门禁关闭后实施（非生产探针测试密钥应及时禁用/删除）。
+  2. **运行载体与部署**：`0005` 尚未应用到固定 V2 集群（`55433`）；浏览器 E2E 尚未针对 `LOCAL_DELETION_ONLY` 实库运行；生产环境删除运行态装配、Worker 宿主调度与生产 CAM 凭据密钥管理待上述门禁关闭后实施（非生产探针测试密钥应及时禁用/删除）。

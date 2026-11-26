@@ -9,6 +9,34 @@ const { safeEnvironment } =
   require("../../scripts/china-browser-build.cjs") as {
     safeEnvironment(): Record<string, string>;
   };
+const { buildChinaBrowserRuntimeConfig, forwardBrowserAuthorizationEnv } =
+  require("../../scripts/run-china-browser.cjs") as {
+    buildChinaBrowserRuntimeConfig(input: {
+      flow: unknown;
+      origin: string;
+      recordConsent: unknown;
+      feedback?: { service: unknown };
+      backend?: { journal: unknown; deletion?: unknown };
+      probeForbiddenCall?: () => Promise<never>;
+    }): {
+      flow: unknown;
+      origin: string;
+      recordConsent: unknown;
+      feedback?: unknown;
+      journal?: unknown;
+      deletion?: {
+        gateway: {
+          requestDeletion: () => Promise<unknown>;
+          cancelDeletion: () => Promise<unknown>;
+          getAccountDeletionStatus: () => Promise<unknown>;
+        };
+      };
+    };
+    forwardBrowserAuthorizationEnv(
+      sourceEnv: Record<string, string | undefined>,
+      targetEnv: Record<string, string>,
+    ): Record<string, string>;
+  };
 afterEach(() => vi.unstubAllEnvs());
 it.each([
   [{ host: "127.0.0.1", port: 9443 }],
@@ -97,4 +125,78 @@ it("journal browser coverage is mounted and fault/expiry fixtures are private an
   expect(db).toContain("journalIds.has(id)");
   expect(db).not.toMatch(/ALTER ROLE|TRUNCATE|DROP TABLE/);
   expect(scenarios).not.toMatch(/console\.|process\.env|writeFile/);
+});
+it("wires runtime.deletion fail-closed in probe mode and explicitly gated in backend mode", async () => {
+  const envDefault = forwardBrowserAuthorizationEnv(
+    {
+      MINDTRACE_PG_FEEDBACK_AUTHORIZATION: "WRONG",
+      MINDTRACE_PG_DELETION_AUTHORIZATION: "WRONG",
+    },
+    {},
+  );
+  expect(envDefault).toEqual({});
+
+  const envAuthorized = forwardBrowserAuthorizationEnv(
+    {
+      MINDTRACE_PG_FEEDBACK_AUTHORIZATION: "LOCAL_FEEDBACK_ONLY",
+      MINDTRACE_PG_DELETION_AUTHORIZATION: "LOCAL_DELETION_ONLY",
+    },
+    {},
+  );
+  expect(envAuthorized).toEqual({
+    MINDTRACE_PG_FEEDBACK_AUTHORIZATION: "LOCAL_FEEDBACK_ONLY",
+    MINDTRACE_PG_DELETION_AUTHORIZATION: "LOCAL_DELETION_ONLY",
+  });
+
+  const probeForbiddenCall = vi.fn(async () => {
+    throw new Error("PROBE_DATABASE_FORBIDDEN");
+  });
+  const probeConfig = buildChinaBrowserRuntimeConfig({
+    flow: { sentinel: "flow" },
+    origin: "https://127.0.0.1:9443",
+    recordConsent: probeForbiddenCall,
+    probeForbiddenCall,
+  });
+  expect(probeConfig.deletion?.gateway).toBeDefined();
+  await expect(
+    probeConfig.deletion!.gateway.getAccountDeletionStatus(),
+  ).rejects.toThrow("PROBE_DATABASE_FORBIDDEN");
+  await expect(probeConfig.deletion!.gateway.requestDeletion()).rejects.toThrow(
+    "PROBE_DATABASE_FORBIDDEN",
+  );
+  await expect(probeConfig.deletion!.gateway.cancelDeletion()).rejects.toThrow(
+    "PROBE_DATABASE_FORBIDDEN",
+  );
+  expect(probeForbiddenCall).toHaveBeenCalledTimes(3);
+
+  const backendWithoutDeletion = buildChinaBrowserRuntimeConfig({
+    flow: { sentinel: "flow" },
+    origin: "https://127.0.0.1:9443",
+    recordConsent: vi.fn(),
+    backend: { journal: { sentinel: "journal" } },
+  });
+  expect(backendWithoutDeletion.deletion).toBeUndefined();
+
+  const deletionGateway = { gateway: { sentinel: "gateway" } };
+  const backendWithDeletion = buildChinaBrowserRuntimeConfig({
+    flow: { sentinel: "flow" },
+    origin: "https://127.0.0.1:9443",
+    recordConsent: vi.fn(),
+    backend: {
+      journal: { sentinel: "journal" },
+      deletion: deletionGateway,
+    },
+  });
+  expect(backendWithDeletion.deletion).toBe(deletionGateway);
+
+  const runner = readFileSync("scripts/run-china-browser.cjs", "utf8");
+  const db = readFileSync("scripts/china-browser-database.cjs", "utf8");
+  expect(runner).toContain("/api/cn/account/deletion/status");
+  expect(runner).toContain("MINDTRACE_PG_DELETION_AUTHORIZATION");
+  expect(db).toContain("PostgresDeletionGatewayRepository");
+  expect(db).toContain("LOCAL_DELETION_ONLY");
+  expect(db).toContain("mindtrace_deletion.tasks");
+  expect(db).toContain("owners.has(row.app_user_id)");
+  expect(db).not.toContain("cloudbase-cam-v3");
+  expect(db).not.toContain("PostgresDeletionWorkerRepository");
 });
