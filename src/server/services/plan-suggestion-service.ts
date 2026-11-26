@@ -53,9 +53,9 @@ export interface PlanSuggestionServiceDependencies {
 }
 
 async function createDefaultProvider(): Promise<AiPlanSuggestionProvider | null> {
-  const { createConfiguredAiPlanSuggestionProvider } =
-    await import("@/server/ai/gemini-provider");
-  return createConfiguredAiPlanSuggestionProvider();
+  const { createConfiguredPlanSuggestionProvider } =
+    await import("@/server/ai/feedback-provider-factory");
+  return createConfiguredPlanSuggestionProvider();
 }
 
 function serializeSuggestion(

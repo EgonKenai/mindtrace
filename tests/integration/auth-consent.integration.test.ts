@@ -6,6 +6,7 @@ import {
 } from "firebase/auth";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { defaultLocale } from "@/i18n/config";
 import { getAccessState } from "@/server/auth/access";
 import { createSessionCookie } from "@/server/auth/session";
 import { getAdminAuth } from "@/server/firebase/admin";
@@ -51,7 +52,7 @@ describe("authentication and consent with Firebase emulators", () => {
     const accountBeforeConsent = await getAccount(decodedToken.uid);
 
     expect(accountBeforeConsent).toMatchObject({
-      locale: "en",
+      locale: defaultLocale,
       status: "active",
       timeZone: "UTC",
     });

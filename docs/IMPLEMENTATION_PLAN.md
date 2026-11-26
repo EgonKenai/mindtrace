@@ -510,3 +510,29 @@ Provider 输入最小化为长期摘要统计字段、常见标签、非识别�
 - `analyses/{uid}/longTermInsights/{insightId}`：保存通过本地校验后的草稿结构，不保存完整日记正文、完整 prompt、Gemini 原始输出或 Provider 原始错误。
 
 Provider 输入最小化为长期摘要聚合字段：窗口、日期范围、记录数、五项平均值、常见标签、非识别性模式和缺失日期；不得包含完整 note、完整历史记录、uid、email、Cookie、token、IP、Firestore 路径或完整账户资料。自动化测试仅使用 Fake Provider 和浏览器 mock，不运行真实 Gemini。
+
+## 验收补充：国际版 PostHog V1（本地待审核）
+
+独立分析同意默认关闭；仅显式 global + Firebase/Firestore + 有效公开 key 时挂载。
+事件和属性在最终发送边界重建白名单；无历史补发、账户关联或自动采集。
+已执行本地类型、分析单元、真实 SDK + React StrictMode 浏览器拦截回归。
+全量测试中既有 Windows 工具测试失败和上线前供应商确认项见 POSTHOG_V1_IMPLEMENTATION.md。
+本阶段不连接生产库、不迁移、不推送、不创建 PR、不部署。
+
+### PostHog V1 阻断项修复补充
+
+仅 POSTHOG_ENABLED=true 加 global/Firebase/Firestore/有效公开 key 才挂载，缺省关闭；.env.example 明确 false。
+注销先使分析版本与内存会话失效，取消待完成 SDK 初始化，不依赖停止回调已就绪。
+旧标签页不会因服务端环境变化即时停止，需撤回/注销/硬刷新；未引入远程 kill endpoint。
+本次不新增 API 或数据集合。历史删除只提交设计，新增受理存储和导出/删除责任须批准后再实现。
+验收为 PASS WITH BLOCKERS，完整 Firebase E2E、删除流程及后台隐私设置仍阻止上线。
+详见 docs/POSTHOG_V1_REMEDIATION.md 和 docs/POSTHOG_DELETION_DESIGN.md。
+
+### PostHog 方案 A 人工删除
+
+浏览器同意后生成 256 位删除秘密，按版本/EU 项目域 SHA-256 派生 ID；仅 ID 发给 PostHog。原秘密本地保存，可自愿导出，撤回/注销清理；导出文件自行保管。
+不关联 Firebase UID，不新增在线 API 或集合；无凭据不能根据账户恢复历史标识。共享浏览器和每次新授权的范围分别告知。
+ANALYTICS_DELETION_PRIVACY_EMAIL 默认空，与普通反馈邮箱分离。未配置显示“历史分析数据删除申请暂未开放”，保持采集硬关闭；撤回不受影响。
+邮箱链接不自动提交或附上秘密，人工邮箱会收到发件地址/自愿附件，需独立最小权限、工单保留和清理政策；不得写普通日志、报表或分析。
+方案 A 的人工受理记录不在应用数据库，仍属于受限运营数据，需记录处理、保留和删除责任。
+详细凭据格式、离线工具、模拟预览和工单见 docs/POSTHOG_MANUAL_DELETION_RUNBOOK.md；交付与阻断见 docs/POSTHOG_SCHEME_A_IMPLEMENTATION.md。继续 POSTHOG_ENABLED=false。

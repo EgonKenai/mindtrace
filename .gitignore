@@ -26,6 +26,8 @@ ui-debug.log
 !.env.example
 
 # Credentials and private keys
+/mindtrace-prod-firebase-adminsdk-fbsvc-f9549b0c2b.json
+*-firebase-adminsdk-*.json
 *service-account*.json
 *serviceAccount*.json
 *.pem
@@ -43,3 +45,6 @@ Thumbs.db
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Private, locally exported analytics deletion capability
+*deletion-receipt*.json

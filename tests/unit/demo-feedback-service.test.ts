@@ -1,9 +1,54 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const { factory } = vi.hoisted(() => ({ factory: vi.fn() }));
+vi.mock("@/server/ai/feedback-provider-factory", () => ({
+  createConfiguredFeedbackProvider: factory,
+}));
 
 import { generateDemoReflection } from "@/server/services/demo-feedback-service";
 import { FakeAiFeedbackProvider } from "../fixtures/fake-ai-feedback-provider";
 
 describe("demo feedback service", () => {
+  it("uses the shared provider factory without Firebase access", async () => {
+    const provider = new FakeAiFeedbackProvider({
+      reflection: "今天可能适合温和地回顾。",
+      suggestions: [],
+    });
+    factory.mockResolvedValueOnce(provider);
+    const result = await generateDemoReflection(
+      "虚构示例：今天完成了学习任务。",
+      "zh-CN",
+    );
+    expect(factory).toHaveBeenCalled();
+    expect(provider.calls).toHaveLength(1);
+    expect(result.status).toBe("generated");
+  });
+  it("discards unsafe and invalid output and preserves timeout fallback", async () => {
+    for (const output of [
+      "bad json",
+      { reflection: "你一定患有抑郁症。", suggestions: [] },
+    ]) {
+      const result = await generateDemoReflection(
+        "虚构示例：今天完成了学习任务。",
+        "zh-CN",
+        { provider: new FakeAiFeedbackProvider(output) },
+      );
+      expect(result.status).toBe("safe_fallback");
+      expect(result.reflection).not.toContain("抑郁症");
+    }
+    const result = await generateDemoReflection(
+      "虚构示例：今天完成了学习任务。",
+      "zh-CN",
+      {
+        provider: {
+          providerType: "slow",
+          generateFeedback: () => new Promise(() => {}),
+        },
+        timeoutMs: 5,
+      },
+    );
+    expect(result.reasonCodes).toEqual(["PROVIDER_TIMEOUT"]);
+  });
   it("uses minimized demo input and does not require a user identifier", async () => {
     const provider = new FakeAiFeedbackProvider({
       reflection:

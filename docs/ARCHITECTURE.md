@@ -407,9 +407,9 @@ interface BillingProvider {
 
 - `src/server/ai/gemini-provider.ts` 是唯一导入 `@google/genai` 的模块，并使用 `server-only` 编译哨兵。
 - `GEMINI_API_KEY` 与 `GEMINI_MODEL` 只由服务端环境 schema 读取；缺一时 Provider factory 返回未配置状态。
-- 单条 AI feedback 通过 `AI_PROVIDER` 选择 `gemini` 或 `qwen`；未设置时继续默认 Gemini。Qwen adapter 仅从服务端读取 `QWEN_API_KEY`、`QWEN_BASE_URL` 与 `QWEN_MODEL`，并调用 Bailian 的 OpenAI-compatible Chat Completions API。
-- 两个单条反馈 adapter 共用相同的最小输入、系统安全指令、输出字段契约，以及 service 层的 schema、安全、超时与 fallback 流程。Qwen key 不进入浏览器，原始响应不写日志或持久化。
-- AI plan suggestion 和 AI long-term insight 保持现有 Gemini adapter，不受本次 provider 选择影响。三个 Gemini 功能继续读取 `GEMINI_API_KEY`、`GEMINI_MODEL` 和 `GEMINI_PROVIDER_TIMEOUT_MS`。
+- AI feedback、AI plan suggestion 和 AI long-term insight 均通过 `AI_PROVIDER` 选择 `gemini` 或 `qwen`；未设置时继续默认 Gemini，保持现有部署向后兼容。
+- Qwen adapter 仅从服务端读取 `QWEN_API_KEY`、`QWEN_BASE_URL` 与 `QWEN_MODEL`，并调用 Bailian 的 OpenAI-compatible Chat Completions API。Qwen key 不进入浏览器，原始响应不写日志或持久化。
+- 两个 adapter 共用每个功能既有的最小输入、系统安全指令和输出字段契约；service 层既有的 strict schema、安全、超时与 fallback 流程保持为 Provider 无关的最终权威。AI 计划建议仍必须由用户明确确认后才能保存为计划。
 - 调用 API 为无状态 `models.generateContent`，不使用 Interactions、chat、previous interaction ID、background、tools、search 或 cache。`generateContent` 不提供 `store` 字段，因此不会创建 interaction；内部状态策略显式记录 `store: false`。
 - 请求把系统指令与序列化的最小用户数据分开，使用 JSON response schema，并显式启用四类 `BLOCK_LOW_AND_ABOVE` 安全过滤。
 - SDK client 接收 service 的 AbortSignal；阶段 6B 起 service 默认以 30 秒超时中止等待，并可通过服务端 `GEMINI_PROVIDER_TIMEOUT_MS` 在有限范围内调整。429、502、503 最多额外尝试一次。
@@ -521,3 +521,41 @@ interface BillingProvider {
 Provider 输入仅包含长期摘要低风险聚合字段：窗口、日期范围、记录数、五项平均值、常见标签、非识别性 notablePatterns 和缺失日期。它不包含完整 note、完整历史记录、账户资料、uid、email、Cookie、token、IP、Firestore 路径、完整 prompt 或 Gemini 原始输出。
 
 `POST /api/v1/long-term/insights/[insightId]/save` 只把 `draft` 洞察标记为 `saved`，不会自动创建计划；`dismiss` 只把 `draft` 标记为 `dismissed`。`saved` 或 `dismissed` 洞察不能重复保存。所有方法都从服务端 session 获取 uid，repository 路径固定在当前用户下，不泄露资源不存在还是属于其他用户。
+
+## 18. 中国版隔离日记接线
+
+封闭测试运行时新增可选 PostgreSQL 日记依赖。`/cn/auth/today`、`history`、
+`entries/[entryId]` 与 `POST /api/cn/journal/{create,list,get,update,delete}` 只使用
+中国版会话、基础同意及服务端 appUserId；所有 API 读写均检查 Origin/CSRF。
+原 Firebase/Firestore 页面、API 和 Qwen 公共 Demo 不变，不进行跨库回退。
+
+新服务复用日记验证和日期规则，保留精确时间、v3 keyset 与数据库 revision；不接
+计划、AI 或尚未迁移的数据域。导出/完整账号删除尚未接线。默认部署仍关闭这些入口，
+完整本地浏览器验收需受保护的交互密码流程。详见 [接线与验收](CHINA_JOURNAL_WIRING.md)。
+
+## PostHog V1 国际前端分析边界
+
+Locale layout 通过 server-only 配置检查明确 `APP_MARKET=global`、Firebase/Firestore
+及公开项目 key 后才挂载 AnalyticsConsent；locale 不参与市场判断。
+SDK 1.453.2 在允许后动态导入；所有 SDK 捕获在 before_send 返回 null，
+仅受控 fetch transport 重建事件/属性白名单发送。无 SDK 发送或重试队列，
+使用 AbortController 清理在途请求；不新增 API、集合、迁移或账户数据。
+浏览器存储、第三方事件导出/删除局限见 PRIVACY.md。
+
+### PostHog V1 阻断项修复补充
+
+仅 POSTHOG_ENABLED=true 加 global/Firebase/Firestore/有效公开 key 才挂载，缺省关闭；.env.example 明确 false。
+注销先使分析版本与内存会话失效，取消待完成 SDK 初始化，不依赖停止回调已就绪。
+旧标签页不会因服务端环境变化即时停止，需撤回/注销/硬刷新；未引入远程 kill endpoint。
+本次不新增 API 或数据集合。历史删除只提交设计，新增受理存储和导出/删除责任须批准后再实现。
+验收为 PASS WITH BLOCKERS，完整 Firebase E2E、删除流程及后台隐私设置仍阻止上线。
+详见 docs/POSTHOG_V1_REMEDIATION.md 和 docs/POSTHOG_DELETION_DESIGN.md。
+
+### PostHog 方案 A 人工删除
+
+浏览器同意后生成 256 位删除秘密，按版本/EU 项目域 SHA-256 派生 ID；仅 ID 发给 PostHog。原秘密本地保存，可自愿导出，撤回/注销清理；导出文件自行保管。
+不关联 Firebase UID，不新增在线 API 或集合；无凭据不能根据账户恢复历史标识。共享浏览器和每次新授权的范围分别告知。
+ANALYTICS_DELETION_PRIVACY_EMAIL 默认空，与普通反馈邮箱分离。未配置显示“历史分析数据删除申请暂未开放”，保持采集硬关闭；撤回不受影响。
+邮箱链接不自动提交或附上秘密，人工邮箱会收到发件地址/自愿附件，需独立最小权限、工单保留和清理政策；不得写普通日志、报表或分析。
+方案 A 的人工受理记录不在应用数据库，仍属于受限运营数据，需记录处理、保留和删除责任。
+详细凭据格式、离线工具、模拟预览和工单见 docs/POSTHOG_MANUAL_DELETION_RUNBOOK.md；交付与阻断见 docs/POSTHOG_SCHEME_A_IMPLEMENTATION.md。继续 POSTHOG_ENABLED=false。

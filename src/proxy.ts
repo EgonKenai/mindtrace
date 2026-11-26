@@ -14,6 +14,10 @@ export function resolveRequestLocale(pathname: string): AppLocale {
 export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(
+    "x-mindtrace-public-demo",
+    /^\/(en|zh-CN)\/demo\/?$/.test(request.nextUrl.pathname) ? "true" : "false",
+  );
+  requestHeaders.set(
     "x-mindtrace-locale",
     resolveRequestLocale(request.nextUrl.pathname),
   );

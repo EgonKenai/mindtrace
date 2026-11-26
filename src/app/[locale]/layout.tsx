@@ -1,6 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
+
+import { AnalyticsConsent } from "@/features/analytics/consent";
+import { AnalyticsDeletion } from "@/features/analytics/deletion";
+import {
+  analyticsConfig,
+  deletionContactEmail,
+  isGlobalAnalyticsMarket,
+} from "@/features/analytics/server-config";
 
 import { SiteHeader } from "@/components/site-header";
 import { isSupportedLocale, type AppLocale } from "@/i18n/config";
@@ -52,10 +61,28 @@ export default async function LocaleLayout({
   }
 
   const appLocale: AppLocale = locale;
+  const analytics = analyticsConfig();
 
   return (
     <>
-      <SiteHeader locale={appLocale} />
+      <SiteHeader
+        locale={appLocale}
+        publicDemo={(await headers()).get("x-mindtrace-public-demo") === "true"}
+      />
+      {analytics && (
+        <AnalyticsConsent
+          projectKey={analytics.key}
+          contactEmail={deletionContactEmail()}
+        />
+      )}
+      {!analytics && isGlobalAnalyticsMarket() && (
+        <section className="page-shell">
+          <AnalyticsDeletion
+            showWithdraw
+            contactEmail={deletionContactEmail()}
+          />
+        </section>
+      )}
       {children}
     </>
   );

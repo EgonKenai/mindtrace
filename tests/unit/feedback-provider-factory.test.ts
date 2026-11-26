@@ -1,8 +1,20 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createConfiguredFeedbackProvider } from "@/server/ai/feedback-provider-factory";
-import { GeminiAiFeedbackProvider } from "@/server/ai/gemini-provider";
-import { QwenAiFeedbackProvider } from "@/server/ai/qwen-provider";
+import {
+  createConfiguredFeedbackProvider,
+  createConfiguredLongTermInsightProvider,
+  createConfiguredPlanSuggestionProvider,
+} from "@/server/ai/feedback-provider-factory";
+import {
+  GeminiAiFeedbackProvider,
+  GeminiAiLongTermInsightProvider,
+  GeminiAiPlanSuggestionProvider,
+} from "@/server/ai/gemini-provider";
+import {
+  QwenAiFeedbackProvider,
+  QwenAiLongTermInsightProvider,
+  QwenAiPlanSuggestionProvider,
+} from "@/server/ai/qwen-provider";
 
 const variableNames = [
   "AI_PROVIDER",
@@ -27,6 +39,12 @@ describe("AI feedback provider selection", () => {
     await expect(createConfiguredFeedbackProvider()).resolves.toBeInstanceOf(
       GeminiAiFeedbackProvider,
     );
+    await expect(
+      createConfiguredPlanSuggestionProvider(),
+    ).resolves.toBeInstanceOf(GeminiAiPlanSuggestionProvider);
+    await expect(
+      createConfiguredLongTermInsightProvider(),
+    ).resolves.toBeInstanceOf(GeminiAiLongTermInsightProvider);
   });
 
   it("selects Qwen only when explicitly configured", async () => {
@@ -39,6 +57,12 @@ describe("AI feedback provider selection", () => {
     await expect(createConfiguredFeedbackProvider()).resolves.toBeInstanceOf(
       QwenAiFeedbackProvider,
     );
+    await expect(
+      createConfiguredPlanSuggestionProvider(),
+    ).resolves.toBeInstanceOf(QwenAiPlanSuggestionProvider);
+    await expect(
+      createConfiguredLongTermInsightProvider(),
+    ).resolves.toBeInstanceOf(QwenAiLongTermInsightProvider);
   });
 
   it("returns unconfigured when the selected Qwen settings are incomplete", async () => {
@@ -48,5 +72,7 @@ describe("AI feedback provider selection", () => {
     process.env.QWEN_API_KEY = "fictional-qwen-key";
 
     await expect(createConfiguredFeedbackProvider()).resolves.toBeNull();
+    await expect(createConfiguredPlanSuggestionProvider()).resolves.toBeNull();
+    await expect(createConfiguredLongTermInsightProvider()).resolves.toBeNull();
   });
 });

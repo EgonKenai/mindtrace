@@ -120,7 +120,7 @@ Local URLs:
 - English: http://localhost:3000/en
 - Chinese: http://localhost:3000/zh-CN
 
-Single-entry AI feedback defaults to Gemini when `AI_PROVIDER` is omitted. To use Gemini, configure these server-only values:
+AI feedback, plan suggestion drafts, and long-term insight drafts default to Gemini when `AI_PROVIDER` is omitted. To use Gemini, configure these server-only values:
 
 ```text
 AI_PROVIDER=gemini
@@ -139,7 +139,7 @@ QWEN_MODEL=qwen3.8-flash
 GEMINI_PROVIDER_TIMEOUT_MS=30000
 ```
 
-`QWEN_BASE_URL` is the OpenAI-compatible base URL for the chosen Alibaba Cloud region/workspace and must not include `/chat/completions`. Qwen selection currently applies only to single-entry AI feedback; plan suggestions and long-term insights remain on the existing Gemini adapter. Never use a `NEXT_PUBLIC_` prefix for provider secrets.
+`QWEN_BASE_URL` is the OpenAI-compatible base URL for the chosen Alibaba Cloud region/workspace and must not include `/chat/completions`. The selected provider is used consistently for AI feedback, plan suggestion drafts, and long-term insight drafts. Local strict schema validation, output safety validation, fallbacks, and user confirmation before saving an AI-generated plan remain provider-independent. Never use a `NEXT_PUBLIC_` prefix for provider secrets.
 
 ## Testing
 
@@ -175,9 +175,37 @@ Integration and E2E tests use Firebase Emulator and fictional test data. They sh
 - [Submission summary](docs/SUBMISSION_SUMMARY.md)
 - [Portfolio notes](docs/PORTFOLIO_NOTES.md)
 - [Final demo checklist](docs/FINAL_DEMO_CHECKLIST.md)
+- [Isolated China journal development and local acceptance](docs/CHINA_JOURNAL_WIRING.md) (not enabled in production)
 
 ## Chinese Summary
 
 MindTrace 是一个面向成年人的情绪、压力、睡眠和生活事件记录 MVP。它支持英文和中文演示，默认入口为英文 `/en`，中文版本位于 `/zh-CN`。用户可以记录日常状态、查看趋势和长期摘要、创建手动计划，并在单独同意后使用 Gemini 生成反思、长期洞察和计划建议草稿。
 
 MindTrace 不是医疗产品，不提供诊断、治疗、用药或紧急响应建议。AI 内容仅供反思参考，系统会进行严格的 schema 与安全校验，AI 计划建议必须由用户确认后才会保存。
+
+## PostHog V1（待审核，未上线）
+
+仅 `APP_MARKET=global`、Firebase Auth、Firestore 且配置有效公开
+`POSTHOG_PROJECT_KEY=phc_...` 时挂载独立分析同意组件。Project ID 364088
+不是初始化 key；接收地址固定为 `https://eu.i.posthog.com`。
+默认关闭，不补发历史事件。允许、拒绝和 Settings 撤回入口使用相同按钮样式。
+运行 `node scripts/test-analytics-browser.cjs` 可用本机 Chrome 离线拦截实际 SDK 请求。
+实现与回滚详见 `docs/POSTHOG_V1_IMPLEMENTATION.md`。
+
+### PostHog V1 阻断项修复补充
+
+仅 POSTHOG_ENABLED=true 加 global/Firebase/Firestore/有效公开 key 才挂载，缺省关闭；.env.example 明确 false。
+注销先使分析版本与内存会话失效，取消待完成 SDK 初始化，不依赖停止回调已就绪。
+旧标签页不会因服务端环境变化即时停止，需撤回/注销/硬刷新；未引入远程 kill endpoint。
+本次不新增 API 或数据集合。历史删除只提交设计，新增受理存储和导出/删除责任须批准后再实现。
+验收为 PASS WITH BLOCKERS，完整 Firebase E2E、删除流程及后台隐私设置仍阻止上线。
+详见 docs/POSTHOG_V1_REMEDIATION.md 和 docs/POSTHOG_DELETION_DESIGN.md。
+
+### PostHog 方案 A 人工删除
+
+浏览器同意后生成 256 位删除秘密，按版本/EU 项目域 SHA-256 派生 ID；仅 ID 发给 PostHog。原秘密本地保存，可自愿导出，撤回/注销清理；导出文件自行保管。
+不关联 Firebase UID，不新增在线 API 或集合；无凭据不能根据账户恢复历史标识。共享浏览器和每次新授权的范围分别告知。
+ANALYTICS_DELETION_PRIVACY_EMAIL 默认空，与普通反馈邮箱分离。未配置显示“历史分析数据删除申请暂未开放”，保持采集硬关闭；撤回不受影响。
+邮箱链接不自动提交或附上秘密，人工邮箱会收到发件地址/自愿附件，需独立最小权限、工单保留和清理政策；不得写普通日志、报表或分析。
+方案 A 的人工受理记录不在应用数据库，仍属于受限运营数据，需记录处理、保留和删除责任。
+详细凭据格式、离线工具、模拟预览和工单见 docs/POSTHOG_MANUAL_DELETION_RUNBOOK.md；交付与阻断见 docs/POSTHOG_SCHEME_A_IMPLEMENTATION.md。继续 POSTHOG_ENABLED=false。

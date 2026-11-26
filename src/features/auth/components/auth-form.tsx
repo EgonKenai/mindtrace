@@ -14,6 +14,8 @@ import type { Messages } from "@/i18n/messages";
 import { useCurrentLocale, useMessages } from "@/i18n/use-messages";
 import { firebaseAuth, prepareFirebaseAuth } from "@/lib/firebase/client";
 
+import { trackAnalytics } from "@/features/analytics/events";
+
 type AuthMode = "login" | "register";
 
 interface AuthFormProps {
@@ -79,6 +81,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       }
 
       await signOut(firebaseAuth);
+      if (!isLogin) trackAnalytics("signup_completed");
       router.replace(`/${locale}`);
       router.refresh();
     } catch (error) {

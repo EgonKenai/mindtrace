@@ -27,6 +27,8 @@ export interface AiFeedbackProviderOptions {
 }
 
 export interface AiFeedbackTimingEvent {
+  httpStatus?: number | null;
+  errorCategory?: string;
   attempt?: number;
   providerErrorCode?: AiFeedbackProviderErrorCode;
   stage: string;

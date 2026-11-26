@@ -6,6 +6,8 @@ import { useState } from "react";
 
 import { useCurrentLocale, useMessages } from "@/i18n/use-messages";
 
+import { stopAnalytics } from "@/features/analytics/events";
+
 export function LogoutButton() {
   const locale = useCurrentLocale();
   const messages = useMessages();
@@ -13,6 +15,7 @@ export function LogoutButton() {
   const [submitting, setSubmitting] = useState(false);
 
   async function logout() {
+    stopAnalytics();
     setSubmitting(true);
 
     try {

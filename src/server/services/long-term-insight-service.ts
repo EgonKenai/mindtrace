@@ -55,9 +55,9 @@ export interface LongTermInsightServiceDependencies {
 }
 
 async function createDefaultProvider(): Promise<AiLongTermInsightProvider | null> {
-  const { createConfiguredAiLongTermInsightProvider } =
-    await import("@/server/ai/gemini-provider");
-  return createConfiguredAiLongTermInsightProvider();
+  const { createConfiguredLongTermInsightProvider } =
+    await import("@/server/ai/feedback-provider-factory");
+  return createConfiguredLongTermInsightProvider();
 }
 
 function serializeInsight(

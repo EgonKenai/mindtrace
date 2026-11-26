@@ -1,0 +1,100 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { afterEach, expect, it, vi } from "vitest";
+const require = createRequire(import.meta.url);
+const { permitted } = require("../../scripts/china-browser-network.cjs") as {
+  permitted(args: unknown[]): boolean;
+};
+const { safeEnvironment } =
+  require("../../scripts/china-browser-build.cjs") as {
+    safeEnvironment(): Record<string, string>;
+  };
+afterEach(() => vi.unstubAllEnvs());
+it.each([
+  [{ host: "127.0.0.1", port: 9443 }],
+  [{ host: "127.0.0.1", port: 55432 }],
+  [55432, "127.0.0.1"],
+  [[{ host: "127.0.0.1", port: 9443 }]],
+])("only allows fixed IPv4 test listeners", (...args) => {
+  expect(permitted(args)).toBe(true);
+});
+it.each([
+  [{ host: "0.0.0.0", port: 9443 }],
+  [{ host: "example.com", port: 443 }],
+  [{ host: "localhost", port: 55432 }],
+  [{ host: "127.0.0.1", port: 443 }],
+  [{ path: "arbitrary-pipe" }],
+])("rejects external, ambiguous or unrelated targets", (...args) => {
+  expect(permitted(args)).toBe(false);
+});
+it("build subprocess receives no credentials, proxy or inherited injection flags", () => {
+  for (const key of [
+    "QWEN_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "FIREBASE_PRIVATE_KEY",
+    "HTTP_PROXY",
+    "NODE_OPTIONS",
+    "MINDTRACE_PG_TEST_ADMIN_PASSWORD",
+    "MINDTRACE_CN_LOCAL_TEST",
+  ])
+    vi.stubEnv(key, "synthetic-private");
+  const env = safeEnvironment();
+  expect(Object.values(env)).not.toContain("synthetic-private");
+  expect(env.NODE_ENV).toBe("production");
+});
+it("safeEnvironment preserves standard Windows program files roots for browser resolution", () => {
+  vi.stubEnv("ProgramFiles", "C:\\Program Files");
+  vi.stubEnv("ProgramFiles(x86)", "C:\\Program Files (x86)");
+  vi.stubEnv("ProgramW6432", "C:\\Program Files");
+  const env = safeEnvironment();
+  expect(env.ProgramFiles).toBe("C:\\Program Files");
+  expect(env["ProgramFiles(x86)"]).toBe("C:\\Program Files (x86)");
+  expect(env.ProgramW6432).toBe("C:\\Program Files");
+});
+it("browser launcher never disables application CSRF/Cookie protection or masks TypeScript errors", () => {
+  const build = readFileSync("scripts/china-browser-build.cjs", "utf8"),
+    server = readFileSync("scripts/china-browser-server.cjs", "utf8"),
+    runner = readFileSync("scripts/run-china-browser.cjs", "utf8"),
+    db = readFileSync("scripts/china-browser-database.cjs", "utf8");
+  expect(build).not.toContain("ignoreBuildErrors");
+  expect(build).toContain("skipMiddlewareUrlNormalize");
+  expect(build).toContain("safeEnvironment()");
+  expect(server).toContain('server.listen(9443, "127.0.0.1"');
+  expect(server).not.toContain("New-SelfSignedCertificate");
+  expect(server).not.toContain("writeFileSync");
+  expect(runner).toContain("compiled_page_api_same_runtime");
+  expect(runner).toContain("default_firebase_closed");
+  expect(runner).toContain("listenerClosed");
+  expect(db).toContain("BROWSER_DATABASE_PREFLIGHT_FAILED");
+  expect(db).toContain("owners.has");
+  expect(db).not.toContain("TRUNCATE");
+});
+it("journal browser coverage is mounted and fault/expiry fixtures are private and owner-bound", () => {
+  const runner = readFileSync("scripts/run-china-browser.cjs", "utf8");
+  const db = readFileSync("scripts/china-browser-database.cjs", "utf8");
+  const scenarios = readFileSync(
+    "scripts/china-journal-browser-scenarios.cjs",
+    "utf8",
+  );
+  expect(runner).toContain('require("./china-journal-browser-scenarios.cjs")');
+  expect(scenarios).toContain(
+    "journal_browser_delete_and_owned_fixture_cleanup",
+  );
+  expect(scenarios).toContain(
+    "journal_pending_consent_then_cross_user_rejection",
+  );
+  expect(scenarios).toContain(
+    "journal_nanoseconds_and_browser_text_edit_snapshot",
+  );
+  expect(scenarios).toContain(
+    "journal_expired_session_denied_using_owned_time_fixture",
+  );
+  expect(db).toContain("owners.has(snapshot.appUserId)");
+  expect(db).toContain(
+    "WHERE session_id=$1 AND app_user_id=$2 AND revoked_at IS NULL",
+  );
+  expect(db).toContain("journalIds.has(id)");
+  expect(db).not.toMatch(/ALTER ROLE|TRUNCATE|DROP TABLE/);
+  expect(scenarios).not.toMatch(/console\.|process\.env|writeFile/);
+});

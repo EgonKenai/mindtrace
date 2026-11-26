@@ -55,6 +55,7 @@ export function DemoReflectionForm({ copy, locale }: DemoReflectionFormProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     setErrorMessage(null);
     setResult(null);
 
@@ -97,6 +98,14 @@ export function DemoReflectionForm({ copy, locale }: DemoReflectionFormProps) {
   return (
     <div className="demo-reflection-panel">
       <form className="stack-form" onSubmit={handleSubmit}>
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={submitting}
+          onClick={() => setNote(copy.sampleNote)}
+        >
+          {copy.useSample}
+        </button>
         <label className="field">
           <span>{copy.inputLabel}</span>
           <textarea

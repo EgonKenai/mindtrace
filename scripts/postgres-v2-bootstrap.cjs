@@ -1,0 +1,381 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Explicit local V2 harness. */
+const fs = require("node:fs"),
+  path = require("node:path"),
+  crypto = require("node:crypto");
+const profiles = require("./postgres-test-targets.cjs");
+const profile = profiles.target("feedback-v2");
+const { hashes } = require("./postgres-feedback-migration.cjs");
+const passwordKeys = [
+  "MINDTRACE_PG_TEST_ADMIN_PASSWORD",
+  "MINDTRACE_PG_APP_PASSWORD",
+  "MINDTRACE_PG_IDENTITY_PASSWORD",
+  "MINDTRACE_PG_AUTH_GATEWAY_PASSWORD",
+  "MINDTRACE_PG_AUTH_WORKER_PASSWORD",
+  "MINDTRACE_PG_PUBLIC_PASSWORD",
+];
+function verifySources(root) {
+  return hashes.map(([file, hash]) => {
+    const text = fs.readFileSync(
+      path.join(root, "db/postgres/migrations", file),
+      "utf8",
+    );
+    if (crypto.createHash("sha256").update(text).digest("hex") !== hash)
+      throw new Error("V2_HASH_MISMATCH");
+    return text;
+  });
+}
+async function bootstrap(
+  createClient,
+  { fresh, secrets, clusterId, root, report = () => {}, resume = false },
+) {
+  let stage = "validate",
+    client,
+    unknown = false;
+  try {
+    if (resume && (!fresh || (clusterId !== null && clusterId !== undefined)))
+      throw new Error("V2_RESUME_STATE_REJECTED");
+    let observedClusterId = clusterId;
+    if (
+      !Array.isArray(secrets) ||
+      secrets.length !== 6 ||
+      secrets.some(
+        (s) => typeof s !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(s),
+      )
+    )
+      throw new Error("V2_CREDENTIAL_PAYLOAD_REJECTED");
+    const sql = verifySources(root);
+    const connect = async (database) => {
+      const c = createClient({
+        host: profile.host,
+        port: profile.port,
+        database,
+        user: "postgres",
+        password: secrets[0],
+        ssl: false,
+        connectionTimeoutMillis: 3000,
+        statement_timeout: 30000,
+        query_timeout: 35000,
+      });
+      client = c;
+      c.on?.("error", () => {});
+      await c.connect();
+      const row = (
+        await c.query(
+          "SELECT current_database() AS database,host(inet_server_addr()) AS host,inet_server_port() AS port,current_setting('data_directory') AS \"dataDirectory\",current_setting('server_version_num')::int AS \"versionNumber\",current_setting('server_encoding') AS \"serverEncoding\",current_user='postgres' AND r.rolsuper AS admin FROM pg_roles r WHERE rolname=current_user",
+        )
+      ).rows[0];
+      profiles.verifyServer(row, "feedback-v2", database === "postgres");
+      if (row.database !== database || row.admin !== true)
+        throw new Error("V2_SERVER_REJECTED");
+      const id = (
+        await c.query(
+          "SELECT system_identifier::text AS id FROM pg_control_system()",
+        )
+      ).rows[0]?.id;
+      if (
+        !/^[0-9]+$/.test(id ?? "") ||
+        ((!fresh || observedClusterId != null) && id !== observedClusterId)
+      )
+        throw new Error("V2_CLUSTER_BINDING_REJECTED");
+      observedClusterId = id;
+      if (
+        (
+          await c.query(
+            "SELECT count(*)::int AS n FROM pg_hba_file_rules WHERE error IS NOT NULL OR auth_method NOT IN ('scram-sha-256','reject')",
+          )
+        ).rows[0]?.n !== 0
+      )
+        throw new Error("V2_HBA_REJECTED");
+      return { c, id };
+    };
+    stage = "connect";
+    report({ stage });
+    let bound;
+    if (fresh) {
+      bound = await connect("postgres");
+      if (resume) {
+        stage = "resume_catalog_preflight";
+        report({ stage });
+        const row = (
+          await bound.c.query(
+            "SELECT ((SELECT count(*) FROM pg_database WHERE datname NOT IN ('postgres','template0','template1')) + (SELECT count(*) FROM pg_roles WHERE rolname <> 'postgres' AND left(rolname,3) <> 'pg_') + (SELECT count(*) FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND left(nspname,3) <> 'pg_') + (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'))::int AS unexpected",
+          )
+        ).rows[0];
+        if (row?.unexpected !== 0)
+          throw new Error("V2_RESUME_CATALOG_NOT_CLEAN");
+        report({ stage, passed: true });
+      }
+      if (
+        (
+          await bound.c.query(
+            "SELECT EXISTS(SELECT FROM pg_database WHERE datname=$1) AS present",
+            [profile.database],
+          )
+        ).rows[0].present
+      )
+        throw new Error("V2_DATABASE_EXISTS");
+      stage = "create_database";
+      report({ stage });
+      unknown = true;
+      await bound.c.query(
+        "CREATE DATABASE mindtrace_cn_feedback_test TEMPLATE template0 ENCODING 'UTF8'",
+      );
+      unknown = false;
+      report({ stage, passed: true });
+      await bound.c.end();
+      client = undefined;
+    }
+    bound = await connect(profile.database);
+    if (fresh) {
+      stage = "bootstrap_roles";
+      report({ stage });
+      unknown = true;
+      await bound.c.query(
+        fs.readFileSync(
+          path.join(root, "db/postgres/bootstrap/roles.sql"),
+          "utf8",
+        ),
+      );
+      unknown = false;
+      report({ stage, passed: true });
+      for (let i = 0; i < 4; i++) {
+        stage = `migration_${i + 1}`;
+        report({ stage, attempts: 1 });
+        unknown = true;
+        await bound.c.query(
+          sql[i]
+            .replace(":'migration_sha256'", `'${hashes[i][1]}'`)
+            .replace(":'core_sha256'", `'${hashes[0][1]}'`),
+        );
+        const row = (
+          await bound.c.query(
+            "SELECT checksum FROM mindtrace_meta.schema_migrations WHERE version=$1",
+            [i + 1],
+          )
+        ).rows[0];
+        if (row?.checksum !== hashes[i][1])
+          throw new Error("V2_REGISTRATION_REJECTED");
+        unknown = false;
+        report({ stage, passed: true, registered: true });
+      }
+      stage = "create_logins";
+      report({ stage });
+      const { scramVerifier } =
+        await import("./initialize-postgres-test-passwords.mjs");
+      const groups = [
+        "mindtrace_app",
+        "mindtrace_identity",
+        "mindtrace_auth_gateway",
+        "mindtrace_auth_worker",
+        null,
+      ];
+      unknown = true;
+      await bound.c.query("BEGIN");
+      for (let i = 1; i < 6; i++) {
+        const role = profiles.v2Logins[i];
+        await bound.c.query(
+          `CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '${scramVerifier(secrets[i])}'`,
+        );
+        if (groups[i - 1])
+          await bound.c.query(`GRANT ${groups[i - 1]} TO ${role}`);
+      }
+      unknown = true;
+      await bound.c.query("COMMIT");
+      unknown = false;
+    }
+    stage = "validate_versions";
+    report({ stage });
+    const versions = (
+      await bound.c.query(
+        "SELECT version::int,checksum FROM mindtrace_meta.schema_migrations ORDER BY version",
+      )
+    ).rows;
+    if (
+      versions.length !== 4 ||
+      versions.some(
+        (v, i) => v.version !== i + 1 || v.checksum !== hashes[i][1],
+      )
+    )
+      throw new Error("V2_REGISTRATION_REJECTED");
+    const tables = require("./postgres-feedback-migration.cjs").tables.concat(
+      "mindtrace_feedback.entries",
+    );
+    for (const table of tables)
+      if (
+        (await bound.c.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0]
+          ?.n !== 0
+      )
+        throw new Error("V2_TABLE_NOT_EMPTY");
+    return { clusterId: bound.id, stage: "bootstrap_verified" };
+  } catch {
+    report({
+      stage,
+      passed: false,
+      failure: unknown ? "V2_DATABASE_OUTCOME_UNKNOWN" : "V2_BOOTSTRAP_FAILED",
+      retryAllowed: false,
+    });
+    throw new Error("V2_BOOTSTRAP_FAILED");
+  } finally {
+    if (client) await client.end().catch(() => {});
+  }
+}
+module.exports = { bootstrap, passwordKeys, verifySources };
+if (require.main === module) {
+  const { safeEnvironment } = require("./china-browser-build.cjs");
+  const root = path.resolve(__dirname, "..");
+  if (process.argv[2] === "--check-sources") {
+    try {
+      verifySources(root);
+      process.stdout.write("V2_SOURCES_VERIFIED\n");
+    } catch {
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (process.cwd() !== root || process.argv[2] !== "--v2-authorized")
+    throw new Error("V2_ENTRY_REQUIRED");
+  const safe = safeEnvironment();
+  for (const k of Object.keys(process.env)) delete process.env[k];
+  Object.assign(process.env, safe);
+  process.env.MINDTRACE_PG_TEST_PROFILE = "feedback-v2";
+  process.env.MINDTRACE_PG_V2_AUTHORIZATION = "LOCAL_FEEDBACK_V2_ONLY";
+  process.env.MINDTRACE_PG_HOST = profile.host;
+  process.env.MINDTRACE_PG_PORT = String(profile.port);
+  process.env.MINDTRACE_PG_DATABASE = profile.database;
+  let text = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => {
+    text += chunk;
+    if (text.length > 8192) process.exit(1);
+  });
+  process.stdin.on(
+    "end",
+    () =>
+      void (async () => {
+        let packet;
+        let journal;
+        let diagnostic;
+        let executionStage = "payload_validation";
+        const report = (r) => {
+          if (journal) journal(r);
+          process.stdout.write(JSON.stringify(r) + "\n");
+        };
+        try {
+          packet = JSON.parse(text);
+          text = "";
+          journal = require("./postgres-v2-evidence.cjs").journal(
+            root,
+            packet.evidenceDirectory,
+            packet.mode,
+          );
+          report({ stage: "node_started" });
+          diagnostic = require("./postgres-v2-diagnostics.cjs").tracker(report);
+          const { Client, inspect } = await diagnostic.step(
+            "module_load",
+            async () => ({
+              ...require("pg"),
+              inspect: require("./postgres-v2-inspect.cjs").inspect,
+            }),
+          );
+          if (packet.mode === "inspect") {
+            report(
+              await inspect(
+                (c) => new Client(c),
+                packet.secrets,
+                packet.clusterId,
+                diagnostic,
+              ),
+            );
+            return;
+          }
+          executionStage = "test_preflight";
+          const result = await bootstrap((c) => new Client(c), {
+            ...packet,
+            root,
+            report,
+          });
+          if (packet.mode === "bootstrap") {
+            report(result);
+            return;
+          }
+          if (packet.mode !== "test" || packet.fresh)
+            throw new Error("V2_TEST_REUSE_ONLY");
+          passwordKeys.forEach((k, i) => {
+            process.env[k] = packet.secrets[i];
+          });
+          process.env.MINDTRACE_PG_AUTH_TEST_AUTHORIZATION =
+            "LOCAL_AUTH_BEHAVIOR_ONLY";
+          const { verifyLocalAuthLogins } =
+            await import("./postgres-auth-login-check.mjs");
+          executionStage = "six_logins";
+          const logins = await verifyLocalAuthLogins(process.env);
+          report({
+            stage: "six_logins",
+            passed: logins.passed,
+            rows: logins.rows,
+          });
+          if (!logins.passed) throw new Error("V2_LOGIN_FAILED");
+          process.env.MINDTRACE_PG_CHINA_BROWSER_AUTHORIZATION =
+            "LOCAL_BROWSER_ONLY";
+          process.env.MINDTRACE_PG_FEEDBACK_AUTHORIZATION =
+            "LOCAL_FEEDBACK_ONLY";
+          const { spawnSync } = require("node:child_process");
+          executionStage = "browser_dispatch";
+          process.env.MINDTRACE_PG_PARENT_RUN = path
+            .basename(packet.evidenceDirectory)
+            .replace(/^postgres-v2-/, "");
+          if (!/^[a-f0-9]{32}$/.test(process.env.MINDTRACE_PG_PARENT_RUN))
+            throw new Error("PARENT_RUN_REJECTED");
+          report({ stage: "browser_started" });
+          const child = spawnSync(
+            process.execPath,
+            [path.join(__dirname, "run-china-browser.cjs")],
+            {
+              cwd: root,
+              env: process.env,
+              stdio: "inherit",
+              windowsHide: true,
+              timeout: 600000,
+            },
+          );
+          executionStage = "browser_result";
+          report({
+            stage: executionStage,
+            passed: child.status === 0,
+            exitCode: child.status === 0 ? 0 : 1,
+            childExitCode: Number.isInteger(child.status) ? child.status : null,
+            childTimedOut: child.error?.code === "ETIMEDOUT",
+            childSpawnFailed: !!child.error,
+          });
+          if (child.status !== 0) throw new Error("V2_BROWSER_FAILED");
+          report({ stage: "suite", passed: true });
+        } catch {
+          report({
+            stage: "entry",
+            passed: false,
+            failure: "V2_ENTRY_FAILED",
+            ...(diagnostic?.failure ?? {
+              status: "failed",
+              failureStage: executionStage,
+              errorCategory:
+                executionStage === "browser_result" ||
+                executionStage === "browser_dispatch"
+                  ? "browser_failed"
+                  : executionStage === "six_logins"
+                    ? "test_login_failed"
+                    : executionStage === "test_preflight"
+                      ? "test_preflight_failed"
+                      : "communication_failed",
+            }),
+            exitCode: 1,
+          });
+          process.exitCode = 1;
+        } finally {
+          passwordKeys.forEach((k) => delete process.env[k]);
+          text = "";
+          packet = undefined;
+          delete process.env.MINDTRACE_PG_PARENT_RUN;
+        }
+      })(),
+  );
+}

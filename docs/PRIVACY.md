@@ -244,3 +244,51 @@ Provider 输入只使用长期摘要中的低风险聚合字段：`summaryWindow
 通过本地 schema 与安全校验后的洞察草稿保存到 `analyses/{uid}/longTermInsights/{insightId}`。草稿不包含完整日记正文、完整 prompt、Provider 原始错误或未验证模型输出。保存洞察只改变草稿状态为 `saved`，不会自动创建行动计划。
 
 未来 JSON 导出和账户删除必须覆盖 `analyses/{uid}/longTermInsights`。阶段 4C-1 不实现导出、账户删除、真实 Gemini 长期洞察 smoke test、PDF 报告、付费、部署或聊天陪伴。
+
+## PostHog 国际版 V1 独立可选分析
+
+处理方为 PostHog EU Cloud，项目 364088；浏览器只向 EU 接收地址发送
+`website_visited`、`signup_completed`、`journal_created`。
+用途为基础使用量与转化统计；与基础隐私同意、AI 同意分离，默认关闭，拒绝不影响产品。
+公开界面常驻“可选使用情况分析与隐私说明”，Settings 提供同栏链接。
+用户允许后才加载和初始化 SDK。不补发同意前的业务事件。
+
+属性仅有浏览器随机 UUID（不关联 Firebase 用户）、固定的禁止画像和禁止 GeoIP 标记。
+无 identify/alias，无正文、标题、情绪、日记 ID、邮箱、UID、页面 URL、referrer、设备或广告属性。
+接收方在网络层仍可见 IP；`$geoip_disable` 不等于网络匿名。
+禁止 Replay、页面自动采集、异常、性能、热图、survey、日志及 flags 请求。
+
+本地存储 `mindtrace.analytics.v1` 为版本化浏览器决定；
+`mindtrace.analytics.id.v1` 为同意后随机标识；sessionStorage 中 visit 标记仅用于当前标签页去重。
+撤回或注销清除标识和 visit 标记，中止待完成请求，不保存事件队列、不重试。
+保留拒绝决定以防刷新后重新启用；可通过清除浏览器站点数据删除本地决定。
+同意不是账户级同步；共享浏览器用户注销后必须重新选择。
+已送达事件不因撤回自动删除。V1 无服务器集合、API 或数据库变更；
+现有账户导出/删除不包含第三方浏览器事件，不能按 UID 定位该类事件。
+上线前必须确认 PostHog DPA、子处理者、保留期限、删除/访问请求处理办法及适用的跨境安排。
+这些事项未完成前不得将本实现视为可上线隐私政策。
+
+### PostHog V1 阻断项修复补充
+
+仅 POSTHOG_ENABLED=true 加 global/Firebase/Firestore/有效公开 key 才挂载，缺省关闭；.env.example 明确 false。
+注销先使分析版本与内存会话失效，取消待完成 SDK 初始化，不依赖停止回调已就绪。
+旧标签页不会因服务端环境变化即时停止，需撤回/注销/硬刷新；未引入远程 kill endpoint。
+本次不新增 API 或数据集合。历史删除只提交设计，新增受理存储和导出/删除责任须批准后再实现。
+验收为 PASS WITH BLOCKERS，完整 Firebase E2E、删除流程及后台隐私设置仍阻止上线。
+详见 docs/POSTHOG_V1_REMEDIATION.md 和 docs/POSTHOG_DELETION_DESIGN.md。
+
+### PostHog 方案 A 人工删除
+
+浏览器同意后生成 256 位删除秘密，按版本/EU 项目域 SHA-256 派生 ID；仅 ID 发给 PostHog。原秘密本地保存，可自愿导出，撤回/注销清理；导出文件自行保管。
+不关联 Firebase UID，不新增在线 API 或集合；无凭据不能根据账户恢复历史标识。共享浏览器和每次新授权的范围分别告知。
+ANALYTICS_DELETION_PRIVACY_EMAIL 默认空，与普通反馈邮箱分离。未配置显示“历史分析数据删除申请暂未开放”，保持采集硬关闭；撤回不受影响。
+邮箱链接不自动提交或附上秘密，人工邮箱会收到发件地址/自愿附件，需独立最小权限、工单保留和清理政策；不得写普通日志、报表或分析。
+方案 A 的人工受理记录不在应用数据库，仍属于受限运营数据，需记录处理、保留和删除责任。
+详细凭据格式、离线工具、模拟预览和工单见 docs/POSTHOG_MANUAL_DELETION_RUNBOOK.md；交付与阻断见 docs/POSTHOG_SCHEME_A_IMPLEMENTATION.md。继续 POSTHOG_ENABLED=false。
+
+## 中国大陆版账户删除（P1-C，本地隔离已验 / 待云端实测）
+
+- **双版本严格隔离**：P1-C 仅适用于中国大陆版（CloudBase Auth + PostgreSQL 16），不改动国际版 Firebase Authentication / Firestore 账户删除边界，也不覆盖国际版 PostHog 匿名浏览器事件（PostHog 当前保持 `POSTHOG_ENABLED=false`）。
+- **冻结与冷静期**：用户经服务端近期认证窗口与二次确认提交删除申请后，账户立即冻结为 `deletion_requested`，同时在数据库同一事务内撤销全部 `mindtrace_auth.sessions`、物理删除 `mindtrace_auth.session_credentials`、使在途 AI 反馈失效，并由 HTTP 层立即清除会话 Cookie；30 天冷静期内且尚未被 Worker 领取前，仅允许经重新认证后通过受控函数取消。
+- **物理级联覆盖与最小完成审计**：到期后经上游 CloudBase 身份删除与只读复核确认已不存在，再执行本地物理删除，覆盖 `mindtrace.accounts`、`auth_identities`、`product_consents`、`ai_processing_consents`、`journal_entries`、`mindtrace_feedback.entries`、`mindtrace_auth.sessions` 及 `session_credentials` 全部 8 张关联表；`mindtrace_deletion.tasks` 仅保留脱敏状态与时间审计且 `app_user_id` 置空，不保存邮箱、`subject`、日记正文、Token、密文或原始错误文本。
+- **上线前阻断项**：非生产 CloudBase 隔离环境的 `DeleteUsers` / `DescribeUserList` 真实协议实测（Step 6B）、Keyed-HMAC tombstone（默认不启用）与完成审计记录 TTL 的产品/法务拍板均尚未完成，详见 `docs/CHINA_ACCOUNT_DELETION_DESIGN.md` §9–§10。

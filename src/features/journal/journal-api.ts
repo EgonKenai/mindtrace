@@ -1,3 +1,4 @@
+import { trackAnalytics } from "@/features/analytics/events";
 import type {
   ApiErrorPayload,
   JournalEntry,
@@ -67,6 +68,7 @@ export async function createJournalEntryRequest(
     body: JSON.stringify(input),
   });
 
+  trackAnalytics("journal_created");
   return response.data.entry;
 }
 

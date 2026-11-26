@@ -42,7 +42,7 @@ MindTrace 的 AI 反馈只用于简短情绪反思和低风险自我照顾建议
 - `reasonCodes: ["PROVIDER_NOT_CONFIGURED"]`
 - 本地化固定降级文案
 
-阶段 6B-2 起，AI feedback、AI plan suggestion 和 AI long-term insight 均通过同一个 server-only Gemini adapter 读取 `GEMINI_API_KEY`、`GEMINI_MODEL` 和 `GEMINI_PROVIDER_TIMEOUT_MS`。计划建议和长期洞察仍使用各自的最小化聚合输入、结构化 JSON schema、本地 strict schema 校验和输出安全校验；不得保存完整 prompt 或 Gemini 原始输出。
+AI feedback、AI plan suggestion 和 AI long-term insight 通过 server-only Provider 选择层使用 Gemini 或 Qwen；未配置 `AI_PROVIDER` 时默认 Gemini。Gemini 读取 `GEMINI_API_KEY` 与 `GEMINI_MODEL`，Qwen 读取 `QWEN_API_KEY`、`QWEN_BASE_URL` 与 `QWEN_MODEL`。三个功能继续使用各自的最小化输入、结构化 JSON 契约、本地 strict schema 校验和输出安全校验；不得保存完整 prompt 或任何 Provider 原始输出。
 
 测试使用 `tests/fixtures/fake-ai-feedback-provider.ts`。Fake Provider 不进入生产业务代码。
 

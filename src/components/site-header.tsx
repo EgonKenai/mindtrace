@@ -3,10 +3,17 @@ import Link from "next/link";
 import { SiteNavigation } from "@/components/site-navigation";
 import type { AppLocale } from "@/i18n/config";
 import { getMessages } from "@/i18n/messages";
-import { getSessionUser } from "@/server/auth/session";
 
-export async function SiteHeader({ locale }: { locale: AppLocale }) {
-  const user = await getSessionUser();
+export async function SiteHeader({
+  locale,
+  publicDemo = false,
+}: {
+  locale: AppLocale;
+  publicDemo?: boolean;
+}) {
+  const user = publicDemo
+    ? null
+    : await (await import("@/server/auth/session")).getSessionUser();
   const zhCN = getMessages(locale);
   const prefix = `/${locale}`;
 

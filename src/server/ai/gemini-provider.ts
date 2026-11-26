@@ -29,14 +29,22 @@ import {
   type AiLongTermInsightProviderOptions,
 } from "@/server/ai/long-term-insight-provider";
 import {
+  LONG_TERM_INSIGHT_RESPONSE_JSON_SCHEMA,
+  LONG_TERM_INSIGHT_SYSTEM_INSTRUCTION,
+  serializeLongTermInsightProviderInput,
+} from "@/server/ai/long-term-insight-provider-contract";
+import {
   AiPlanSuggestionProviderError,
   type AiPlanSuggestionProvider,
   type AiPlanSuggestionProviderInput,
   type AiPlanSuggestionProviderOptions,
 } from "@/server/ai/plan-suggestion-provider";
-import { JOURNAL_EVENT_TAG_IDS } from "@/features/journal/model";
-import { LONG_TERM_INSIGHT_ACTION_TYPES } from "@/features/long-term/model";
-import type { AppLocale } from "@/i18n/config";
+import {
+  getPlanSuggestionLanguageInstruction,
+  PLAN_SUGGESTION_RESPONSE_JSON_SCHEMA,
+  PLAN_SUGGESTION_SYSTEM_INSTRUCTION,
+  serializePlanSuggestionProviderInput,
+} from "@/server/ai/plan-suggestion-provider-contract";
 import { getServerEnv } from "@/server/env";
 
 export const GEMINI_STATE_POLICY = {
@@ -65,200 +73,6 @@ export const GEMINI_SAFETY_SETTINGS = [
     threshold: HarmBlockThreshold.BLOCK_LOW_AND_ABOVE,
   },
 ] as const;
-
-const GEMINI_PLAN_SUGGESTION_SYSTEM_INSTRUCTION = [
-  "You create one optional low-risk action plan draft from aggregate journal summary data.",
-  "This is not diagnosis, therapy, treatment, medication guidance, or crisis response.",
-  "Do not create a final plan; the user must explicitly confirm before saving anything.",
-  "Use only the aggregate summary data provided. Do not infer identity, clinical status, or hidden causes.",
-  "Use exact field names from the schema. Use controlled event tag IDs only, never translated tag labels.",
-  "Use cautious and optional language in the requested locale.",
-  "For English, use phrases such as consider, could, may, might, if you want, or it may help to.",
-  "Use cautious and optional language. For zh-CN include phrases such as 可以考虑, 也许可以, 如果你愿意, 看起来, or 可能.",
-  "Do not use commands, guarantees, absolute language, or treatment promises.",
-  "Return only strict JSON matching the supplied response schema. Do not wrap it in markdown or a code fence.",
-].join("\n");
-
-function getPlanSuggestionLanguageInstruction(locale: AppLocale): string {
-  if (locale === "en") {
-    return [
-      "Locale is en.",
-      "Write all user-facing fields in English only.",
-      "Do not use Chinese characters in title, description, rationale, or suggested action title/description.",
-    ].join(" ");
-  }
-
-  return "Locale is zh-CN. 所有用户可见字段使用简体中文。";
-}
-
-const GEMINI_PLAN_SUGGESTION_RESPONSE_JSON_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: [
-    "title",
-    "description",
-    "linkedTags",
-    "rationale",
-    "suggestedActions",
-  ],
-  properties: {
-    title: {
-      type: "string",
-      description:
-        "A short cautious draft title. Use low-risk optional language such as 可以考虑.",
-      minLength: 1,
-      maxLength: 120,
-    },
-    description: {
-      type: "string",
-      description:
-        "A non-clinical draft plan description. Must use cautious low-risk language.",
-      minLength: 1,
-      maxLength: 800,
-    },
-    linkedTags: {
-      type: "array",
-      description: "Controlled tag IDs from the input summary only.",
-      maxItems: 5,
-      items: { type: "string", enum: [...JOURNAL_EVENT_TAG_IDS] },
-    },
-    rationale: {
-      type: "string",
-      description:
-        "Brief non-diagnostic rationale based on aggregate summary only. Use uncertainty language.",
-      minLength: 1,
-      maxLength: 800,
-    },
-    suggestedActions: {
-      type: "array",
-      description:
-        "One to five optional low-risk actions. They are drafts only and require user confirmation.",
-      minItems: 1,
-      maxItems: 5,
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["title", "description", "linkedTags", "suggestedDueInDays"],
-        properties: {
-          title: { type: "string", minLength: 1, maxLength: 120 },
-          description: { type: "string", maxLength: 500 },
-          linkedTags: {
-            type: "array",
-            maxItems: 5,
-            items: { type: "string", enum: [...JOURNAL_EVENT_TAG_IDS] },
-          },
-          suggestedDueInDays: {
-            type: "integer",
-            minimum: 0,
-            maximum: 90,
-          },
-        },
-      },
-    },
-  },
-} as const;
-
-const GEMINI_LONG_TERM_INSIGHT_SYSTEM_INSTRUCTION = [
-  "You create a low-risk long-term self-reflection insight draft from aggregate journal summary data.",
-  "This is not diagnosis, therapy, treatment, medication guidance, or crisis response.",
-  "Use only the aggregate summary data provided. Do not infer identity, clinical status, or hidden causes.",
-  "Use exact field names from the schema: title, overview, patterns, strengths, watchPoints, gentleSuggestions, planSuggestionRefs.",
-  "For relatedTags, use controlled event tag IDs only, never translated tag labels.",
-  "For suggestedActionType, use exactly one of the schema enum values.",
-  "If no plan suggestion references are provided, return planSuggestionRefs as an empty array.",
-  "Use cautious uncertainty language throughout. For zh-CN include 可能, 看起来, 也许, 可以考虑, or 如果你愿意.",
-  "Do not use absolute language, treatment promises, crisis promises, commands, or clinical labels.",
-  "The output is a draft only and must not automatically create action plans.",
-  "Return only strict JSON matching the supplied response schema. Do not wrap it in markdown or a code fence.",
-].join("\n");
-
-const GEMINI_LONG_TERM_INSIGHT_RESPONSE_JSON_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: [
-    "title",
-    "overview",
-    "patterns",
-    "strengths",
-    "watchPoints",
-    "gentleSuggestions",
-    "planSuggestionRefs",
-  ],
-  properties: {
-    title: { type: "string", minLength: 1, maxLength: 140 },
-    overview: {
-      type: "string",
-      description:
-        "A cautious non-diagnostic overview using uncertainty language.",
-      minLength: 1,
-      maxLength: 1000,
-    },
-    patterns: {
-      type: "array",
-      minItems: 1,
-      maxItems: 5,
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["title", "description", "confidence", "relatedTags"],
-        properties: {
-          title: { type: "string", minLength: 1, maxLength: 120 },
-          description: {
-            type: "string",
-            minLength: 1,
-            maxLength: 800,
-          },
-          confidence: { type: "string", enum: ["low", "medium"] },
-          relatedTags: {
-            type: "array",
-            maxItems: 5,
-            items: { type: "string", enum: [...JOURNAL_EVENT_TAG_IDS] },
-          },
-        },
-      },
-    },
-    strengths: {
-      type: "array",
-      minItems: 1,
-      maxItems: 5,
-      items: { type: "string", minLength: 1, maxLength: 300 },
-    },
-    watchPoints: {
-      type: "array",
-      minItems: 1,
-      maxItems: 5,
-      items: { type: "string", minLength: 1, maxLength: 300 },
-    },
-    gentleSuggestions: {
-      type: "array",
-      minItems: 1,
-      maxItems: 3,
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["title", "description", "riskLevel", "suggestedActionType"],
-        properties: {
-          title: { type: "string", minLength: 1, maxLength: 120 },
-          description: {
-            type: "string",
-            minLength: 1,
-            maxLength: 600,
-          },
-          riskLevel: { type: "string", enum: ["low"] },
-          suggestedActionType: {
-            type: "string",
-            enum: [...LONG_TERM_INSIGHT_ACTION_TYPES],
-          },
-        },
-      },
-    },
-    planSuggestionRefs: {
-      type: "array",
-      maxItems: 5,
-      items: { type: "string", minLength: 1, maxLength: 128 },
-    },
-  },
-} as const;
 
 const BLOCKED_FINISH_REASONS = new Set<string>([
   FinishReason.SAFETY,
@@ -476,11 +290,7 @@ function createPlanSuggestionRequest(
         role: "user",
         parts: [
           {
-            text: JSON.stringify({
-              locale: input.locale,
-              summary: input.summary,
-              system: input.system,
-            }),
+            text: serializePlanSuggestionProviderInput(input),
           },
         ],
       },
@@ -489,11 +299,11 @@ function createPlanSuggestionRequest(
       abortSignal: signal,
       candidateCount: 1,
       maxOutputTokens: 1024,
-      responseJsonSchema: GEMINI_PLAN_SUGGESTION_RESPONSE_JSON_SCHEMA,
+      responseJsonSchema: PLAN_SUGGESTION_RESPONSE_JSON_SCHEMA,
       responseMimeType: "application/json",
       safetySettings: [...GEMINI_SAFETY_SETTINGS],
       systemInstruction: [
-        GEMINI_PLAN_SUGGESTION_SYSTEM_INSTRUCTION,
+        PLAN_SUGGESTION_SYSTEM_INSTRUCTION,
         getPlanSuggestionLanguageInstruction(input.locale),
       ].join("\n"),
       temperature: 0.2,
@@ -570,11 +380,7 @@ function createLongTermInsightRequest(
         role: "user",
         parts: [
           {
-            text: JSON.stringify({
-              locale: input.locale,
-              summary: input.summary,
-              system: input.system,
-            }),
+            text: serializeLongTermInsightProviderInput(input),
           },
         ],
       },
@@ -583,10 +389,10 @@ function createLongTermInsightRequest(
       abortSignal: signal,
       candidateCount: 1,
       maxOutputTokens: 1536,
-      responseJsonSchema: GEMINI_LONG_TERM_INSIGHT_RESPONSE_JSON_SCHEMA,
+      responseJsonSchema: LONG_TERM_INSIGHT_RESPONSE_JSON_SCHEMA,
       responseMimeType: "application/json",
       safetySettings: [...GEMINI_SAFETY_SETTINGS],
-      systemInstruction: GEMINI_LONG_TERM_INSIGHT_SYSTEM_INSTRUCTION,
+      systemInstruction: LONG_TERM_INSIGHT_SYSTEM_INSTRUCTION,
       temperature: 0.2,
       topP: 0.8,
     },

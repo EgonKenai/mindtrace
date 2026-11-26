@@ -1,3 +1,7 @@
+import {
+  analyticsConfig,
+  isGlobalAnalyticsMarket,
+} from "@/features/analytics/server-config";
 import Link from "next/link";
 
 import { feedbackSurveyUrl, getMarketConfig } from "@/config/market";
@@ -29,6 +33,18 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
       <div className="content-heading">
         <h1>{zhCN.settings.title}</h1>
       </div>
+      {analyticsConfig() && (
+        <p>
+          <a href="#analytics-consent">{zhCN.analytics.deny}</a>
+          {" · "}
+          <a href="#analytics-deletion">{zhCN.analytics.deletionTitle}</a>
+        </p>
+      )}
+      {!analyticsConfig() && isGlobalAnalyticsMarket() && (
+        <p>
+          <a href="#analytics-deletion">{zhCN.analytics.deletionTitle}</a>
+        </p>
+      )}
       <section aria-labelledby="account-status">
         <h2 id="account-status">{zhCN.settings.accountSection}</h2>
         <div className="settings-list">

@@ -2,6 +2,27 @@ import { zhCN, type Messages } from "@/i18n/messages/zh-CN";
 
 export const en = {
   ...zhCN,
+  analytics: {
+    contactAction:
+      "Request deletion through the dedicated privacy email (no credential attached automatically)",
+    deletionTitle: "Request deletion of historical analytics",
+    deletionNotice:
+      "Withdrawal stops future collection; it does not delete past events. Optionally export your deletion credential before withdrawing or logging out. It authorizes deletion for this browser identity, not a natural person. Shared browsers may include several people. A new permission period or another browser has a separate credential. If lost, events cannot be located by your account. Keep the file private. Only a derived identifier is sent to PostHog; the secret stays in this browser until withdrawal/logout or site-data clearing. Email intake necessarily includes the sender address and the credential you choose to attach; it is used only for this request, not linked to Firebase or sent to analytics. Never post the secret publicly.",
+    exportAction: "Export deletion credential",
+    exported: "Credential downloaded locally; no network request was sent.",
+    unavailable:
+      "No current credential is available. Export before withdrawing or logging out.",
+    contactPending:
+      "Historical analytics deletion requests are not yet available. The dedicated privacy email is not configured. Analytics remains disabled until intake is ready.",
+
+    title: "Optional usage analytics and privacy",
+    notice:
+      "With permission, MindTrace sends only website visits, completed signups and journal creation events to PostHog EU Cloud for basic usage measurement. A random browser pseudonym is not linked to your account. No journal content, mood, email or page address is sent. The network recipient can still see your IP. Off by default; refusal does not affect features. Withdraw here or in Settings to clear the local identifier. Withdrawal does not delete received events. Retention, processing terms and cross-border arrangements require confirmation before launch.",
+    allow: "Allow analytics",
+    deny: "Reject or withdraw",
+    enabled: "Allowed",
+    disabled: "Off",
+  },
   metadata: {
     title: "MindTrace",
     description: "A private mood, stress, and sleep journal powered by Gemini.",
@@ -220,13 +241,16 @@ export const en = {
     showcaseIntro:
       "Write a few lines about what is on your mind. MindTrace will return a brief, low-risk reflection so you can feel how the product supports private self-understanding.",
     formAriaLabel: "Demo AI reflection form",
+    useSample: "Try a fictional example",
+    sampleNote:
+      "Fictional example: I finished a study task today, felt a little tired in the afternoon, and would like an early night.",
     languageLabel: "Reflection language",
     inputLabel: "What would you like to reflect on today?",
     placeholder:
       "For example: I felt tense after work today, and I am trying to understand what made it hard to unwind.",
     characterCount: "{current}/{maximum} characters",
     privacyNotice:
-      "Please do not enter identifying details, account data, contact information, or emergency requests. Demo text is used only for this AI reflection request and is not saved to the MindTrace database.",
+      "Do not enter identifying details, account data, contact information, or emergency requests. By generating, you agree to send this text to a third-party AI provider, which may retain inputs and outputs for abuse monitoring under its terms. MindTrace does not save demo content. You can leave without sending, or try a fictional example first.",
     generate: "Generate AI reflection",
     generating: "Generating",
     resultEyebrow: "Demo result",
@@ -252,7 +276,7 @@ export const en = {
       invalid:
         "The input does not meet the requirements. Please shorten it and try again.",
       limitReached:
-        "The demo limit has been reached. Start free to save reflections and track patterns in MindTrace.",
+        "The demo limit has been reached or the demo is busy. Please try again later. You can still explore the product overview.",
       generic:
         "Demo reflection is temporarily unavailable. Please try again later.",
     },
