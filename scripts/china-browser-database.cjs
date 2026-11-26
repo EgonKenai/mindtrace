@@ -60,8 +60,13 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
     process.env.MINDTRACE_PG_FEEDBACK_AUTHORIZATION === "LOCAL_FEEDBACK_ONLY";
   const deletionMode =
     process.env.MINDTRACE_PG_DELETION_AUTHORIZATION === "LOCAL_DELETION_ONLY";
+  const exportMode =
+    process.env.MINDTRACE_PG_EXPORT_AUTHORIZATION === "LOCAL_EXPORT_ONLY";
   if (deletionMode && !feedbackMode) {
     throw new Error("DELETION_REQUIRES_FEEDBACK_MODE");
+  }
+  if (exportMode && !deletionMode) {
+    throw new Error("EXPORT_REQUIRES_DELETION_MODE");
   }
   if (feedbackMode) {
     migrations.push([
@@ -84,6 +89,20 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
       .digest("hex");
     migrations.push(["0005_account_deletion.up.sql", deletionSqlHash]);
     tables.push("mindtrace_deletion.tasks");
+  }
+  if (exportMode) {
+    const exportSqlHash = crypto
+      .createHash("sha256")
+      .update(
+        fs.readFileSync(
+          path.join(
+            root,
+            "db/postgres/migrations/0006_account_export_readonly.up.sql",
+          ),
+        ),
+      )
+      .digest("hex");
+    migrations.push(["0006_account_export_readonly.up.sql", exportSqlHash]);
   }
   const pools = [];
   let auth, lease;
@@ -238,6 +257,13 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
           "server/deletion/postgres-deletion-repository.ts",
         ).PostgresDeletionGatewayRepository)(pools[3])
       : null;
+    const exportService = exportMode
+      ? new (src("server/export/china-export-service.ts").ChinaExportService)({
+          repository: new (src(
+            "server/export/postgres-export-repository.ts",
+          ).PostgresExportRepository)(corePool("application", 1)),
+        })
+      : null;
     const journalIds = new Set();
     let journalUnavailable = false;
     const journalRepository = {};
@@ -325,6 +351,7 @@ module.exports = async (root, load, stage, run, passwordKeys) => {
         : {}),
       journal: { repository: journalRepository, accounts },
       ...(deletionGateway ? { deletion: { gateway: deletionGateway } } : {}),
+      ...(exportService ? { export: { service: exportService } } : {}),
       journalFailure: (enabled) => {
         journalUnavailable = enabled;
       },

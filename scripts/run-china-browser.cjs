@@ -20,6 +20,9 @@ function forwardBrowserAuthorizationEnv(sourceEnv, targetEnv) {
   if (sourceEnv.MINDTRACE_PG_DELETION_AUTHORIZATION === "LOCAL_DELETION_ONLY") {
     targetEnv.MINDTRACE_PG_DELETION_AUTHORIZATION = "LOCAL_DELETION_ONLY";
   }
+  if (sourceEnv.MINDTRACE_PG_EXPORT_AUTHORIZATION === "LOCAL_EXPORT_ONLY") {
+    targetEnv.MINDTRACE_PG_EXPORT_AUTHORIZATION = "LOCAL_EXPORT_ONLY";
+  }
   return targetEnv;
 }
 
@@ -40,6 +43,7 @@ function buildChinaBrowserRuntimeConfig({
       ? {
           journal: backend.journal,
           ...(backend.deletion ? { deletion: backend.deletion } : {}),
+          ...(backend.export ? { export: backend.export } : {}),
         }
       : {
           journal: {
@@ -57,6 +61,11 @@ function buildChinaBrowserRuntimeConfig({
               requestDeletion: probeForbiddenCall,
               cancelDeletion: probeForbiddenCall,
               getAccountDeletionStatus: probeForbiddenCall,
+            },
+          },
+          export: {
+            service: {
+              exportAccountData: probeForbiddenCall,
             },
           },
         }),
@@ -363,6 +372,11 @@ async function main() {
         { data: {}, headers: { Origin: server.origin } },
       );
       assert.equal(deletionStatus.status(), 400);
+      const exportAnonymous = await context.request.post(
+        server.origin + "/api/cn/account/export",
+        { data: {}, headers: { Origin: server.origin } },
+      );
+      assert.equal(exportAnonymous.status(), 401);
       assert.equal(evidence.probeForbiddenCalls ?? 0, 0);
     });
   if (evidence.probe)

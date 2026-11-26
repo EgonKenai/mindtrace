@@ -16,7 +16,7 @@ const { buildChinaBrowserRuntimeConfig, forwardBrowserAuthorizationEnv } =
       origin: string;
       recordConsent: unknown;
       feedback?: { service: unknown };
-      backend?: { journal: unknown; deletion?: unknown };
+      backend?: { journal: unknown; deletion?: unknown; export?: unknown };
       probeForbiddenCall?: () => Promise<never>;
     }): {
       flow: unknown;
@@ -29,6 +29,11 @@ const { buildChinaBrowserRuntimeConfig, forwardBrowserAuthorizationEnv } =
           requestDeletion: () => Promise<unknown>;
           cancelDeletion: () => Promise<unknown>;
           getAccountDeletionStatus: () => Promise<unknown>;
+        };
+      };
+      export?: {
+        service: {
+          exportAccountData: () => Promise<unknown>;
         };
       };
     };
@@ -199,4 +204,72 @@ it("wires runtime.deletion fail-closed in probe mode and explicitly gated in bac
   expect(db).toContain("owners.has(row.app_user_id)");
   expect(db).not.toContain("cloudbase-cam-v3");
   expect(db).not.toContain("PostgresDeletionWorkerRepository");
+});
+it("wires runtime.export fail-closed in probe mode and explicitly gated in backend mode", async () => {
+  const envDefault = forwardBrowserAuthorizationEnv(
+    {
+      MINDTRACE_PG_EXPORT_AUTHORIZATION: "WRONG",
+    },
+    {},
+  );
+  expect(envDefault).toEqual({});
+
+  const envAuthorized = forwardBrowserAuthorizationEnv(
+    {
+      MINDTRACE_PG_FEEDBACK_AUTHORIZATION: "LOCAL_FEEDBACK_ONLY",
+      MINDTRACE_PG_DELETION_AUTHORIZATION: "LOCAL_DELETION_ONLY",
+      MINDTRACE_PG_EXPORT_AUTHORIZATION: "LOCAL_EXPORT_ONLY",
+    },
+    {},
+  );
+  expect(envAuthorized).toEqual({
+    MINDTRACE_PG_FEEDBACK_AUTHORIZATION: "LOCAL_FEEDBACK_ONLY",
+    MINDTRACE_PG_DELETION_AUTHORIZATION: "LOCAL_DELETION_ONLY",
+    MINDTRACE_PG_EXPORT_AUTHORIZATION: "LOCAL_EXPORT_ONLY",
+  });
+
+  const probeForbiddenCall = vi.fn(async () => {
+    throw new Error("PROBE_DATABASE_FORBIDDEN");
+  });
+  const probeConfig = buildChinaBrowserRuntimeConfig({
+    flow: { sentinel: "flow" },
+    origin: "https://127.0.0.1:9443",
+    recordConsent: probeForbiddenCall,
+    probeForbiddenCall,
+  });
+  expect(probeConfig.export?.service).toBeDefined();
+  await expect(probeConfig.export!.service.exportAccountData()).rejects.toThrow(
+    "PROBE_DATABASE_FORBIDDEN",
+  );
+  expect(probeForbiddenCall).toHaveBeenCalledTimes(1);
+
+  const backendWithoutExport = buildChinaBrowserRuntimeConfig({
+    flow: { sentinel: "flow" },
+    origin: "https://127.0.0.1:9443",
+    recordConsent: vi.fn(),
+    backend: { journal: { sentinel: "journal" } },
+  });
+  expect(backendWithoutExport.export).toBeUndefined();
+
+  const exportRuntime = { service: { sentinel: "export-service" } };
+  const backendWithExport = buildChinaBrowserRuntimeConfig({
+    flow: { sentinel: "flow" },
+    origin: "https://127.0.0.1:9443",
+    recordConsent: vi.fn(),
+    backend: {
+      journal: { sentinel: "journal" },
+      export: exportRuntime,
+    },
+  });
+  expect(backendWithExport.export).toBe(exportRuntime);
+
+  const runner = readFileSync("scripts/run-china-browser.cjs", "utf8");
+  const db = readFileSync("scripts/china-browser-database.cjs", "utf8");
+  expect(runner).toContain("/api/cn/account/export");
+  expect(runner).toContain("MINDTRACE_PG_EXPORT_AUTHORIZATION");
+  expect(db).toContain("LOCAL_EXPORT_ONLY");
+  expect(db).toContain("EXPORT_REQUIRES_DELETION_MODE");
+  expect(db).toContain("0006_account_export_readonly.up.sql");
+  expect(db).toContain("PostgresExportRepository");
+  expect(db).toContain("ChinaExportService");
 });
