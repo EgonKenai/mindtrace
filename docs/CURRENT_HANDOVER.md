@@ -3,24 +3,25 @@
 ## 1. 当前进度
 
 - **已完成阶段**：**P1-C（中国大陆版账户删除）** 全部本地与云端协议验证已闭环。
-- **当前阶段**：**P1-D（中国大陆版用户原始数据导出）**，已完成 **Step 1（导出契约与 Schema）** 与 **Step 2（PostgreSQL 只读导出 Repository 与聚合 Service，绿灯区纯离线）**。
+- **当前阶段**：**P1-D（中国大陆版用户原始数据导出）**，已完成 **Step 1（导出契约与 Schema）**、**Step 2（PostgreSQL 只读导出 Repository 与聚合 Service）** 与 **Step 3（导出 HTTP Handler、Next.js API 路由挂载与离线单测，绿灯区纯离线）**。
 
 ## 2. 本步改动
 
-- `src/server/export/postgres-export-repository.ts`：新增 `PostgresExportRepository`（实现 `ChinaExportRepository`），强制 `application` 角色校验、`BEGIN READ ONLY, ISOLATION LEVEL REPEATABLE READ` 单事务、`mindtrace.set_local_user($1)` 作用域与逐行 `app_user_id` 防御校验；同事务读取账户、全部版本化产品/AI 同意、全部日记与 `state='succeeded'` AI 反馈（不选 `operation_id`），执行 `limit + 1` 超限 fail-closed（`EXPORT_LIMIT_EXCEEDED`）与反馈元数据白名单裁剪。
-- `src/server/export/china-export-service.ts`：新增 `ChinaExportService` 与 `ChinaExportServiceError`，校验请求体与服务端 principal、强制近期认证窗口（默认 300s，超期/未来时间直接拒绝且不查库）、校验账户 `active`（不要求 AI 同意即可导出基础数据），经 Step 1 `serializeChinaExportDocument` 与无 PII 文件名守卫输出，并将底层 DB/权限错误统一掩码为安全错误码。
-- `tests/unit/china-export-service.test.ts`：新增 14 项离线单元测试，覆盖单事务只读查询、跨用户行拒绝与回滚、非 `succeeded` 反馈拒绝、四类集合 `limit + 1` 超限 fail-closed、近期认证过期/未来时间、未同意/撤回 AI 仍可导出、非 `active` 账户拒绝、负载字节超限与元数据敏感字段防泄漏。
+- `src/server/export/china-export-http.ts`：新增 `handleChinaAccountExport`、`chinaAccountExportRoute`、`ChinaExportHttpError`、`AccountExportServicePort` 与 `ChinaExportRuntimeConfig`；强制仅允许 `POST`（非 POST 返回 `405` + `Allow: POST`）、校验 Origin/Sec-Fetch-Site/Session Cookie/CSRF、有界 JSON 读取（≤2048B / 5s 超时）与严格请求 Schema；成功返回 `200` + `Content-Type: application/json; charset=utf-8` + `Content-Disposition: attachment; filename="..."`（文件名防头注入校验）+ `Cache-Control: private, no-store` + `Vary: Cookie` + `X-Content-Type-Options: nosniff`；错误按状态码安全映射并掩码内部数据异常（`503 UNAVAILABLE`），不记录敏感内容。
+- `src/app/api/cn/account/export/route.ts`：新增中国大陆版导出 API 路由（`runtime = "nodejs"`、`dynamic = "force-dynamic"`），仅暴露 `POST` 并附加本地测试运行时 proof 头。
+- `src/server/auth/china/local-runtime.ts`：在 `ChinaLocalRuntime` 中新增可选 `export?: ChinaExportRuntimeConfig` 挂载点。
+- `tests/unit/china-export-http.test.ts`：新增 9 项离线单测，覆盖成功下载头与 JSON 内容、默认空体、方法/Origin/Sec-Fetch-Site/未登录 Cookie/CSRF/严格体/超长体/读取超时、近期认证过期与未来时间、服务与 Schema 错误码安全映射与文件名注入拦截、`server-only`/隔离边界，以及 `/api/cn/account/export` 路由挂载与未安装 `404`。
 - `docs/CURRENT_HANDOVER.md`：更新断点交接。
 
 ## 3. 验证状态（严格分层）
 
 - **已通过（本步离线）**：
-  - `tests/unit/china-export-schema.test.ts`（10/10）+ `tests/unit/china-export-service.test.ts`（14/14）：**24/24 全绿**；
+  - `tests/unit/china-export-schema.test.ts`（10/10）+ `tests/unit/china-export-service.test.ts`（14/14）+ `tests/unit/china-export-http.test.ts`（9/9）+ `tests/unit/china-deletion-http.test.ts`（13/13）：**46/46 全绿**；
   - `tsc --noEmit`（0 errors）、`eslint . --max-warnings=0`（0 errors / 0 warnings）；
-  - 本步新增 3 个文件 `prettier --check` 全绿。
+  - 本步新增/修改的 4 个代码与测试文件 `prettier --check` 全绿。
 - **已通过（前期 P1-C 真实协议与隔离验证，只读保留）**：
   - 浏览器 `--probe` 10/10、隔离 PG 16 删除集成 7/7、CAM V3 非生产实测 4/4。
-- **未执行**：全量离线单测重跑、导出 HTTP Handler/路由/UI 实现、固定 V2 集群（`55433`）应用 `0005` 迁移、实库 `LOCAL_DELETION_ONLY` 浏览器 E2E、真实 CloudBase 生产登录与真实 Qwen API。
+- **未执行**：全量离线单测重跑、导出前端 UI/客户端助手实现、固定 V2 集群（`55433`）应用 `0005` 迁移、实库导出权限迁移与实库导出集成、实库 `LOCAL_DELETION_ONLY` 浏览器 E2E、真实 CloudBase 生产登录与真实 Qwen API。
 
 ## 4. 证据与阻断
 
@@ -35,9 +36,9 @@
 
 ## 5. 下一步执行指令（自包含）
 
-- **唯一目标**：执行 **P1-D Step 3（中国大陆版数据导出 HTTP Handler、API 路由挂载与离线单测）**。
+- **唯一目标**：执行 **P1-D Step 4（中国大陆版数据导出简体中文文案、前端客户端下载助手与面板 UI 组件及离线单测）**。
 - **所属区域**：**绿灯区（纯离线代码 + 单元测试 + Lint/tsc/prettier）**。
-- **精确涉及文件**：新增 `src/server/export/china-export-http.ts`、`src/app/api/cn/account/export/route.ts`、`tests/unit/china-export-http.test.ts`，按需扩展 `src/server/auth/china/local-runtime.ts`，更新 `docs/CURRENT_HANDOVER.md`（单轮修改文件 ≤ 6 个）。
-- **核心要求**：参照 `src/server/deletion/china-deletion-http.ts` 模式，仅允许 `POST`，校验 Origin/CSRF 与 Session Cookie、有界 JSON 读取（≤2048B / 5s 超时）、调用 `ChinaExportService`，成功返回 `200` + `Content-Type: application/json; charset=utf-8` + `Content-Disposition: attachment; filename="..."` + `Cache-Control: private, no-store` + `Vary: Cookie` + `X-Content-Type-Options: nosniff`，错误按状态码安全映射且不记录敏感内容。
+- **精确涉及文件**：更新 `src/i18n/messages/cn-auth.ts`、`src/features/china-auth/panel.tsx`，新增 `tests/unit/china-export-ui.test.ts`，更新 `docs/CURRENT_HANDOVER.md`（单轮修改文件 ≤ 6 个）。
+- **核心要求**：参照 `src/features/china-auth/panel.tsx` 中 `ChinaAccountDeletionSection` 模式，在 `cn-auth.ts` 补齐导出简体中文文案与错误码映射（`RECENT_AUTH_REQUIRED`、`ACCOUNT_NOT_ACTIVE`、`EXPORT_LIMIT_EXCEEDED`、`EXPORT_PAYLOAD_TOO_LARGE`、`UNAUTHENTICATED`、`UNAVAILABLE`）；在 `panel.tsx` 新增 `requestAccountExport`、`mapExportErrorMessage` 与 `ChinaAccountExportSection`（先读 `/api/cn/auth/session` 获取 CSRF，再 `POST /api/cn/account/export` 以 `credentials: "same-origin"` 与 `cache: "no-store"` 获取 JSON Blob 并解析安全文件名触发下载，及时 `revokeObjectURL`，不导入 `@/server/` 或 `firebase`）。
 - **禁止事项**：不触碰 `55433` / `55434` 数据库、不修改 `0001–0005`、不读取/解密凭据、不调用外部云服务、不修改国际版路径。
-- **完成标准**：离线单测（方法/CSRF/未登录/近期认证过期/成功下载头与内容/超限与错误码映射）、`tsc --noEmit`、`eslint . --max-warnings=0`、`prettier --check` 全绿后暂停并更新 `docs/CURRENT_HANDOVER.md`。
+- **完成标准**：离线单测（客户端下载助手/CSRF/错误码中文映射/静态渲染/隔离边界）、`tsc --noEmit`、`eslint . --max-warnings=0`、`prettier --check` 全绿后暂停并更新 `docs/CURRENT_HANDOVER.md`。
