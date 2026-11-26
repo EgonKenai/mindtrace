@@ -132,6 +132,7 @@ AI 同意独立于日记基础功能。拒绝 AI 不影响日记、历史和趋�
 - 不把导出文件存入公开对象存储或发送到邮箱。
 - 自动化测试验证导出只包含当前用户数据。
 - 阶段 2A 新增的 `journals/{uid}/entries/{entryId}` 必须纳入未来 JSON 导出；本阶段不实现导出 API。
+- 中国大陆版（PostgreSQL 16 + CloudBase Auth）原始 JSON 导出实现与隔离边界见下文“中国大陆版用户原始数据导出（P1-D）”。
 
 ## 9. 单条删除与账户删除
 
@@ -292,3 +293,11 @@ ANALYTICS_DELETION_PRIVACY_EMAIL 默认空，与普通反馈邮箱分离。未�
 - **冻结与冷静期**：用户经服务端近期认证窗口与二次确认提交删除申请后，账户立即冻结为 `deletion_requested`，同时在数据库同一事务内撤销全部 `mindtrace_auth.sessions`、物理删除 `mindtrace_auth.session_credentials`、使在途 AI 反馈失效，并由 HTTP 层立即清除会话 Cookie；30 天冷静期内且尚未被 Worker 领取前，仅允许经重新认证后通过受控函数取消。
 - **物理级联覆盖与最小完成审计**：到期后经上游 CloudBase 身份删除与只读复核确认已不存在，再执行本地物理删除，覆盖 `mindtrace.accounts`、`auth_identities`、`product_consents`、`ai_processing_consents`、`journal_entries`、`mindtrace_feedback.entries`、`mindtrace_auth.sessions` 及 `session_credentials` 全部 8 张关联表；`mindtrace_deletion.tasks` 仅保留脱敏状态与时间审计且 `app_user_id` 置空，不保存邮箱、`subject`、日记正文、Token、密文或原始错误文本。
 - **上线前阻断项**：非生产 CloudBase 隔离环境的 `DeleteUsers` / `DescribeUserList` 真实协议实测（Step 6B）、Keyed-HMAC tombstone（默认不启用）与完成审计记录 TTL 的产品/法务拍板均尚未完成，详见 `docs/CHINA_ACCOUNT_DELETION_DESIGN.md` §9–§10。
+
+## 中国大陆版用户原始数据导出（P1-D）
+
+- **双版本严格隔离**：P1-D 仅适用于中国大陆版（CloudBase Auth + PostgreSQL 16），通过 `POST /api/cn/account/export` 提供认证后的机器可读 JSON 下载，不改动国际版 Firestore 导出边界，也不包含国际版 PostHog 匿名浏览器事件（`POSTHOG_ENABLED=false`）。
+- **认证、同源与状态门禁**：导出接口强制要求同源校验（Origin / `Sec-Fetch-Site`）、有效服务端会话、CSRF 校验与近期认证窗口（默认 300 秒内）；`deletion_requested` 冻结账户返回 `403 ACCOUNT_NOT_ACTIVE`，不存在账户返回 `404 ACCOUNT_NOT_FOUND`。
+- **导出数据范围与最小字段白名单**：导出文档（`schemaVersion: 1`、`format: "json"`、`region: "china_mainland"`）覆盖当前用户的账户资料（`mindtrace.accounts`）、产品与 AI 处理同意记录（`mindtrace.product_consents`、`mindtrace.ai_processing_consents`）、日记记录（`mindtrace.journal_entries`）及仅限 `state = 'succeeded'` 的单条 AI 反馈结果（`mindtrace_feedback.entries`）。
+- **数据库最小权限与跨用户隔离**：迁移 `0006_account_export_readonly.up.sql` 仅向 `mindtrace_app` 授予 `mindtrace_feedback.entries` 的 7 个必要列只读 `SELECT` 权限，显式排除 `operation_id`、`created_at` 及全部写权限，并启用 `FORCE ROW LEVEL SECURITY` 策略 `export_feedback_select`（限定 `app_user_id = mindtrace.current_app_user_id() AND state = 'succeeded'`）；导出仓储在 `REPEATABLE READ` 事务内通过 `mindtrace.set_local_user` 绑定服务端会话用户。
+- **敏感字段禁止与无缓存传输**：序列化阶段执行严格 Schema 校验、反馈元数据白名单净化（仅保留 `sourceType`/`modelVersion`/`promptVersion`/`safetyPolicyVersion`）与禁用键名递归拦截（禁止输出 `app_user_id`、`subject`、`email`、`token`、`cookie`、`prompt`、`rawOutput`、`operation_id` 等内部/敏感字段）；响应直接以 `Content-Disposition: attachment` 传输，设置 `Cache-Control: private, no-store`、`Vary: Cookie`、`Pragma: no-cache`、`X-Content-Type-Options: nosniff`，不写入对象存储、不发邮件、不记入普通日志。
