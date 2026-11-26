@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { chinaPageAccess } from "@/server/auth/china/page-access";
-import { getChinaLocalRuntime } from "@/server/auth/china/local-runtime";
+import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 import { sessionCookie } from "@/server/auth/china/security";
 import { ChinaJournalPanel } from "./panel";
 export async function ChinaJournalPage({
@@ -11,7 +11,13 @@ export async function ChinaJournalPage({
   mode: "today" | "history" | "detail";
   entryId?: string;
 }) {
-  if (!getChinaLocalRuntime()?.journal) notFound();
+  let runtime;
+  try {
+    runtime = resolveChinaRuntime();
+  } catch {
+    notFound();
+  }
+  if (!runtime?.journal) notFound();
   const access = await chinaPageAccess(
     "overview",
     (await cookies()).get(sessionCookie)?.value,

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { chinaPageAccess } from "@/server/auth/china/page-access";
 import { chinaRoute } from "@/server/auth/china/route-adapter";
 import {
   parseChinaWebRuntimeConfig,
@@ -293,6 +294,46 @@ describe("China API route adapters via resolveChinaRuntime", () => {
     expect(feedbackRes.status).toBe(403);
     expect(deletionRes.status).toBe(400);
     expect(exportRes.status).toBe(400);
+    expect(mocks.overrides.fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("China page access via resolveChinaRuntime", () => {
+  it("fails closed with disabled when neither local nor production runtime is active", async () => {
+    expect(await chinaPageAccess("login")).toEqual({ kind: "disabled" });
+    expect(await chinaPageAccess("overview")).toEqual({ kind: "disabled" });
+  });
+
+  it("fails closed with disabled when production runtime is opted in with invalid config", async () => {
+    vi.stubEnv("AUTH_PROVIDER", "cloudbase");
+    vi.stubEnv("DATA_BACKEND", "postgres");
+    vi.stubEnv("MINDTRACE_CN_PRODUCTION_RUNTIME", "1");
+
+    expect(await chinaPageAccess("login")).toEqual({ kind: "disabled" });
+    expect(await chinaPageAccess("overview")).toEqual({ kind: "disabled" });
+  });
+
+  it("evaluates page access against the cached production runtime singleton when opted in", async () => {
+    const mocks = createFakeMocks();
+    const env = makeWebEnv({ MINDTRACE_CN_PRODUCTION_RUNTIME: "1" });
+    expect(resolveChinaRuntime(env, mocks.overrides)).not.toBeNull();
+
+    vi.stubEnv("AUTH_PROVIDER", "cloudbase");
+    vi.stubEnv("DATA_BACKEND", "postgres");
+    vi.stubEnv("MINDTRACE_CN_PRODUCTION_RUNTIME", "1");
+
+    expect(await chinaPageAccess("login")).toEqual({
+      kind: "allowed",
+      authenticated: false,
+    });
+    expect(await chinaPageAccess("overview")).toEqual({
+      kind: "redirect",
+      to: "/cn/auth/login",
+    });
+    expect(await chinaPageAccess("onboarding", "invalid-cookie")).toEqual({
+      kind: "redirect",
+      to: "/cn/auth/login",
+    });
     expect(mocks.overrides.fetcher).not.toHaveBeenCalled();
   });
 });

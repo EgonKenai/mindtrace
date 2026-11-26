@@ -301,3 +301,10 @@ ANALYTICS_DELETION_PRIVACY_EMAIL 默认空，与普通反馈邮箱分离。未�
 - **导出数据范围与最小字段白名单**：导出文档（`schemaVersion: 1`、`format: "json"`、`region: "china_mainland"`）覆盖当前用户的账户资料（`mindtrace.accounts`）、产品与 AI 处理同意记录（`mindtrace.product_consents`、`mindtrace.ai_processing_consents`）、日记记录（`mindtrace.journal_entries`）及仅限 `state = 'succeeded'` 的单条 AI 反馈结果（`mindtrace_feedback.entries`）。
 - **数据库最小权限与跨用户隔离**：迁移 `0006_account_export_readonly.up.sql` 仅向 `mindtrace_app` 授予 `mindtrace_feedback.entries` 的 7 个必要列只读 `SELECT` 权限，显式排除 `operation_id`、`created_at` 及全部写权限，并启用 `FORCE ROW LEVEL SECURITY` 策略 `export_feedback_select`（限定 `app_user_id = mindtrace.current_app_user_id() AND state = 'succeeded'`）；导出仓储在 `REPEATABLE READ` 事务内通过 `mindtrace.set_local_user` 绑定服务端会话用户。
 - **敏感字段禁止与无缓存传输**：序列化阶段执行严格 Schema 校验、反馈元数据白名单净化（仅保留 `sourceType`/`modelVersion`/`promptVersion`/`safetyPolicyVersion`）与禁用键名递归拦截（禁止输出 `app_user_id`、`subject`、`email`、`token`、`cookie`、`prompt`、`rawOutput`、`operation_id` 等内部/敏感字段）；响应直接以 `Content-Disposition: attachment` 传输，设置 `Cache-Control: private, no-store`、`Vary: Cookie`、`Pragma: no-cache`、`X-Content-Type-Options: nosniff`，不写入对象存储、不发邮件、不记入普通日志。
+
+## 中国大陆版生产运行态与启动自检隐私边界（P1-E）
+
+- **凭据域严格隔离**：Web 运行态不读取也不持有删除 Worker 的 `MINDTRACE_PG_DELETION_WORKER_*` 与腾讯云 `CLOUDBASE_CAM_SECRET_*` 凭据；独立删除 Worker 不持有 Web 会话/挑战/HMAC 密钥或 Qwen API Key。
+- **脱敏自检与结构化日志**：`scripts/check-china-web-runtime.ts`、`src/server/china-runtime/web-runtime.ts` 与 `scripts/run-china-deletion-worker.ts` 仅输出脱敏运维摘要（如运行环境、Origin、PG 主机/端口/库名/TLS 开关、密钥版本号、代理模式、AI 反馈开关/模型名与错误字段代码），严禁在日志、自检输出或异常消息中回显数据库密码、32 字节密钥、CAM 密钥、Qwen API Key、Cookie、Token 或日记正文。
+- **受信任代理与网络边界**：客户端 IP 解析强制要求显式配置受信任代理策略（`single-header` 白名单或 `forwarded-for` 固定跳数），拒绝盲信未声明的代理头；生产环境强制 HTTPS `APP_ORIGIN`（禁止回环地址）及 PostgreSQL TLS。
+- **第三方分析硬关闭**：中国大陆版运行态配置校验强制要求 `POSTHOG_ENABLED=false` 且 `POSTHOG_PROJECT_KEY` 为空，未完成独立合规与删除闭环验收前禁止启用。

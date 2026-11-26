@@ -533,6 +533,16 @@ Provider 输入仅包含长期摘要低风险聚合字段：窗口、日期范�
 计划、AI 或尚未迁移的数据域。导出/完整账号删除尚未接线。默认部署仍关闭这些入口，
 完整本地浏览器验收需受保护的交互密码流程。详见 [接线与验收](CHINA_JOURNAL_WIRING.md)。
 
+## 19. 中国大陆版运行态装配、独立删除 Worker 与启动自检（P1-E）
+
+中国大陆版（CloudBase Auth + PostgreSQL 16 + 可选阿里云兼容 Qwen API）采用显式双版本隔离与统一运行态解析：
+
+- **统一运行态入口（`resolveChinaRuntime()`）**：位于 `src/server/china-runtime/web-runtime.ts`，全部 5 个 `/api/cn/*` HTTP 路由适配器（认证、日记、反馈、账户删除、原始数据导出）及 `/cn/*` 页面与布局均经此解析。优先级为：（1）闭环本地测试注入（`getChinaLocalRuntime()`）；（2）显式开启生产运行态（`AUTH_PROVIDER=cloudbase`、`DATA_BACKEND=postgres`、`MINDTRACE_CN_PRODUCTION_RUNTIME=1` 且 `MINDTRACE_CN_LOCAL_TEST !== "1"`）时懒初始化单例；（3）其余场景默认 fail-closed 返回 `null`（API 返回 `404`，页面 `notFound()`）。若显式开启但生产配置非法，API fail-closed 返回 `503`（`no-store`），页面返回 `notFound()`，不回显环境变量值。
+- **最小权限数据库角色分离**：Web 运行态通过 `createChinaWebRuntime()` 装配 5 个独立 PostgreSQL 登录角色（`application`、`identity`、`authGateway`、`authWorker`、`deletionGateway`），强制禁止超级用户/owner 角色及跨角色复用，并在生产环境强制 TLS。
+- **独立删除 Worker 进程**：账户物理删除不运行在 Web 请求路径中，而是通过 `src/server/china-runtime/deletion-worker-host.ts` 与 `scripts/run-china-deletion-worker.ts` 独立部署，仅使用专用的 `MINDTRACE_PG_DELETION_WORKER_*` 数据库角色与 `CLOUDBASE_CAM_*` 凭据，支持 `--preflight`（纯配置自检）、`--once`（单批执行）与 `--loop`（信号可中断轮询）。
+- **Web 脱敏启动自检 CLI**：`src/server/china-runtime/preflight.ts` 与 `scripts/check-china-web-runtime.ts`（支持可选 `--require-opt-in`）用于在部署前离线校验环境变量契约、受信任代理模式（`single-header` 白名单或 `forwarded-for` 跳数）、32 字节密钥独立性及 `POSTHOG_ENABLED=false` 硬约束，不连接数据库或外部网络。
+- **双版本隔离**：国际版 Firebase/Firestore 路由、组件与配置完全独立，不发生跨库回退或双写；PostHog 在中国大陆版配置校验中强制关闭（`POSTHOG_ENABLED=false` 且 `POSTHOG_PROJECT_KEY` 为空）。
+
 ## PostHog V1 国际前端分析边界
 
 Locale layout 通过 server-only 配置检查明确 `APP_MARKET=global`、Firebase/Firestore

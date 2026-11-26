@@ -1,8 +1,13 @@
 import "server-only";
-import { getChinaLocalRuntime } from "./local-runtime";
+import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 export type ChinaPage = "login" | "register" | "onboarding" | "overview";
 export async function chinaPageAccess(page: ChinaPage, handle?: string) {
-  const runtime = getChinaLocalRuntime();
+  let runtime;
+  try {
+    runtime = resolveChinaRuntime();
+  } catch {
+    return { kind: "disabled" as const };
+  }
   if (!runtime) return { kind: "disabled" as const };
   let access: Awaited<ReturnType<typeof runtime.flow.service.access>> | null =
     null;

@@ -1,9 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  getChinaLocalRuntime,
-  chinaRuntimeProof,
-} from "@/server/auth/china/local-runtime";
+import { chinaRuntimeProof } from "@/server/auth/china/local-runtime";
+import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 import { cnAuth as t } from "@/i18n/messages/cn-auth";
 import { cnJournal as j } from "@/i18n/messages/cn-journal";
 import { cookies } from "next/headers";
@@ -14,7 +12,12 @@ export default async function ChinaLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const runtime = getChinaLocalRuntime();
+  let runtime;
+  try {
+    runtime = resolveChinaRuntime();
+  } catch {
+    notFound();
+  }
   if (!runtime) notFound();
   let target: string | null = null;
   const handle = (await cookies()).get(sessionCookie)?.value;
