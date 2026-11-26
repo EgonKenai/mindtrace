@@ -9,4 +9,34 @@ export const cnFeedback = {
   failed: "本次反思不可用，不会自动重复调用 AI。",
   notice:
     "仅供反思和低风险规划参考，不提供诊断、治疗或用药建议，重要决定由你自己作出。",
-};
+  outcome: {
+    title: "建议效果反馈",
+    hint: "如果你愿意，可以记录是否尝试了这条建议及它的帮助程度；不填写也不影响基础日记功能。",
+    attemptedLegend: "是否尝试了这条建议",
+    attemptedYes: "已尝试",
+    attemptedNo: "暂未尝试",
+    ratingLegend: "这条建议的帮助程度（1 到 5 分，可选）",
+    ratingNone: "暂不评分",
+    ratingOptions: {
+      1: "1 分（几乎没有帮助）",
+      2: "2 分（帮助较小）",
+      3: "3 分（有一定帮助）",
+      4: "4 分（较有帮助）",
+      5: "5 分（很有帮助）",
+    },
+    ratingDisabledHint:
+      "选择“已尝试”后可填写 1 到 5 分有用度评分；选择“暂未尝试”时不会保留评分。",
+    save: "保存建议反馈",
+    saving: "正在保存…",
+    loading: "正在读取已保存的建议反馈…",
+    saved: "已保存建议效果反馈。",
+    loadError: "暂时无法读取已保存的建议反馈，你仍可重新选择并保存。",
+    errors: {
+      UNAUTHENTICATED: "登录状态已失效，请重新登录后再试。",
+      FORBIDDEN: "当前状态暂不支持保存建议反馈，请确认已允许 AI 处理。",
+      INVALID_REQUEST: "提交的建议反馈内容无效，请检查选项后重试。",
+      NOT_FOUND: "未找到对应版本的建议记录，请刷新页面后重试。",
+      UNAVAILABLE: "建议反馈服务暂不可用，请稍后再试。",
+    },
+  },
+} as const;

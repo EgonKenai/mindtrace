@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { supportedLocales } from "@/i18n/config";
 import { feedbackResultSchema } from "@/lib/validation/ai-feedback";
+import { MAX_SUGGESTION_INDEX } from "@/lib/validation/feedback-outcome-safety";
 import { createJournalEntryInputSchema } from "@/lib/validation/journal";
 import {
   localDateSchema,
@@ -20,6 +21,7 @@ export const CHINA_EXPORT_LIMITS = {
   maxAiConsents: 100,
   maxJournalEntries: 20_000,
   maxFeedbackEntries: 20_000,
+  maxSuggestionOutcomes: 20_000,
   maxPayloadBytes: 32 * 1024 * 1024,
   defaultRecentAuthWindowSeconds: 300,
   maxRequestBodyBytes: 2048,
@@ -74,6 +76,8 @@ export const CHINA_EXPORT_FORBIDDEN_FIELD_NAMES = [
   "ip_address",
   "csrfToken",
   "csrf_token",
+  "safetyEvents",
+  "safety_events",
 ] as const;
 
 const normalizedForbiddenKeys = new Set(
@@ -256,6 +260,26 @@ export type ChinaExportFeedbackEntry = z.infer<
   typeof chinaExportFeedbackEntrySchema
 >;
 
+export const chinaExportSuggestionOutcomeSchema = z
+  .object({
+    entryId: z.string().min(1).max(128),
+    revision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+    suggestionIndex: z.literal(MAX_SUGGESTION_INDEX),
+    attempted: z.boolean(),
+    helpfulnessRating: z.number().int().min(1).max(5).nullable(),
+    createdAt: exportIsoTimestampSchema,
+    updatedAt: exportIsoTimestampSchema,
+  })
+  .strict()
+  .refine((value) => value.attempted || value.helpfulnessRating === null, {
+    message: "helpfulnessRating must be null when attempted is false",
+    path: ["helpfulnessRating"],
+  });
+
+export type ChinaExportSuggestionOutcome = z.infer<
+  typeof chinaExportSuggestionOutcomeSchema
+>;
+
 export const chinaAccountExportDocumentSchema = z
   .object({
     schemaVersion: z.literal(CHINA_EXPORT_SCHEMA_VERSION),
@@ -279,6 +303,9 @@ export const chinaAccountExportDocumentSchema = z
     entryFeedback: z
       .array(chinaExportFeedbackEntrySchema)
       .max(CHINA_EXPORT_LIMITS.maxFeedbackEntries),
+    suggestionOutcomes: z
+      .array(chinaExportSuggestionOutcomeSchema)
+      .max(CHINA_EXPORT_LIMITS.maxSuggestionOutcomes),
   })
   .strict();
 

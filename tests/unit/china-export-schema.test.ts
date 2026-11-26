@@ -15,6 +15,7 @@ import {
   chinaExportFeedbackMetadataSchema,
   chinaExportJournalEntrySchema,
   chinaExportRequestSchema,
+  chinaExportSuggestionOutcomeSchema,
   ChinaExportSchemaError,
   exportIsoTimestampSchema,
   formatExportInstantIso,
@@ -100,6 +101,17 @@ function createValidDocument(): ChinaAccountExportDocument {
           safetyPolicyVersion: "safety-v1",
         },
         generatedAt: "2026-11-25T14:06:00.000Z",
+      },
+    ],
+    suggestionOutcomes: [
+      {
+        entryId: "entry-fictional-001",
+        revision: 2,
+        suggestionIndex: 0,
+        attempted: true,
+        helpfulnessRating: 4,
+        createdAt: "2026-11-25T14:10:00.000Z",
+        updatedAt: "2026-11-25T14:12:00.000Z",
       },
     ],
   };
@@ -198,9 +210,38 @@ describe("china-export-schema", () => {
     ).toBe(false);
 
     expect(
+      chinaExportSuggestionOutcomeSchema.safeParse({
+        ...valid.suggestionOutcomes[0],
+        appUserId: "00000000-0000-4000-8000-000000000001",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      chinaExportSuggestionOutcomeSchema.safeParse({
+        ...valid.suggestionOutcomes[0],
+        attempted: false,
+        helpfulnessRating: 4,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      chinaExportSuggestionOutcomeSchema.safeParse({
+        ...valid.suggestionOutcomes[0],
+        suggestionIndex: 1,
+      }).success,
+    ).toBe(false);
+
+    expect(
       chinaAccountExportDocumentSchema.safeParse({
         ...valid,
         rawOutput: "leaked",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      chinaAccountExportDocumentSchema.safeParse({
+        ...valid,
+        safetyEvents: [],
       }).success,
     ).toBe(false);
   });
@@ -290,6 +331,7 @@ describe("china-export-schema", () => {
     expect(CHINA_EXPORT_LIMITS.defaultRecentAuthWindowSeconds).toBe(300);
     expect(CHINA_EXPORT_LIMITS.maxJournalEntries).toBe(20_000);
     expect(CHINA_EXPORT_LIMITS.maxFeedbackEntries).toBe(20_000);
+    expect(CHINA_EXPORT_LIMITS.maxSuggestionOutcomes).toBe(20_000);
     expect(CHINA_EXPORT_LIMITS.maxPayloadBytes).toBe(32 * 1024 * 1024);
   });
 });

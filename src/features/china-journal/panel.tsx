@@ -314,6 +314,7 @@ export function ChinaJournalPanel({
           <ChinaFeedback
             key={`${entry.id}:${entry.revision}`}
             entryId={entry.id}
+            revision={entry.revision}
           />
           <div className="home-actions">
             <button

@@ -16,9 +16,13 @@ import {
 } from "@/server/china-runtime/web-runtime";
 import type { PostgresConfig } from "@/server/data/postgres/config";
 import { PostgresPool } from "@/server/data/postgres/connection";
+import { FakeSafetyClassifier } from "@/server/ai/safety-classifier";
 import { chinaAccountDeletionRoute } from "@/server/deletion/china-deletion-http";
 import { chinaAccountExportRoute } from "@/server/export/china-export-http";
-import { chinaFeedbackRoute } from "@/server/journal/china-feedback-http";
+import {
+  chinaFeedbackOutcomeRoute,
+  chinaFeedbackRoute,
+} from "@/server/journal/china-feedback-http";
 import { chinaJournalRoute } from "@/server/journal/china-http";
 
 const FAKE_SESSION_KEY = "11".repeat(32);
@@ -150,7 +154,7 @@ describe("createChinaWebRuntime", () => {
     expect(serializedLogs).not.toContain(FAKE_HMAC_KEY);
   });
 
-  it("wires Qwen feedback provider when Qwen config is enabled", async () => {
+  it("wires Qwen feedback provider and independent safety classifier when Qwen config is enabled", async () => {
     const config = parseChinaWebRuntimeConfig(
       makeWebEnv({
         AI_PROVIDER: "qwen",
@@ -164,15 +168,43 @@ describe("createChinaWebRuntime", () => {
       providerType: "qwen-stub",
       generateFeedback: async () => ({}),
     }));
+    const createSafetyClassifier = vi.fn(
+      (aiCfg) =>
+        new FakeSafetyClassifier({ modelVersion: `stub-${aiCfg.model}` }),
+    );
 
     const handle = createChinaWebRuntime(config, {
       ...mocks.overrides,
       createFeedbackProvider,
+      createSafetyClassifier,
     });
 
     expect(createFeedbackProvider).toHaveBeenCalledTimes(1);
+    expect(createSafetyClassifier).toHaveBeenCalledTimes(1);
+    expect(createSafetyClassifier).toHaveBeenCalledWith(
+      expect.objectContaining({
+        enabled: true,
+        model: "qwen-plus",
+        baseUrl: "https://dashscope.example.test/compatible-mode/v1",
+      }),
+    );
     expect(handle.summary.aiFeedbackEnabled).toBe(true);
     expect(JSON.stringify(mocks.logs)).not.toContain("sk-fictional-qwen-key");
+    await handle.close();
+  });
+
+  it("does not invoke safety classifier factory when AI feedback is disabled (fails closed via UnconfiguredSafetyClassifier)", async () => {
+    const config = parseChinaWebRuntimeConfig(makeWebEnv());
+    const mocks = createFakeMocks();
+    const createSafetyClassifier = vi.fn(() => new FakeSafetyClassifier());
+
+    const handle = createChinaWebRuntime(config, {
+      ...mocks.overrides,
+      createSafetyClassifier,
+    });
+
+    expect(createSafetyClassifier).not.toHaveBeenCalled();
+    expect(handle.summary.aiFeedbackEnabled).toBe(false);
     await handle.close();
   });
 });
@@ -223,6 +255,7 @@ describe("China API route adapters via resolveChinaRuntime", () => {
       chinaRoute(req, "begin"),
       chinaJournalRoute(req, "list"),
       chinaFeedbackRoute(req, false),
+      chinaFeedbackOutcomeRoute(req),
       chinaAccountDeletionRoute(req, "status"),
       chinaAccountExportRoute(req),
     ]);
@@ -247,6 +280,7 @@ describe("China API route adapters via resolveChinaRuntime", () => {
       chinaRoute(req, "begin"),
       chinaJournalRoute(req, "list"),
       chinaFeedbackRoute(req, false),
+      chinaFeedbackOutcomeRoute(req),
       chinaAccountDeletionRoute(req, "status"),
       chinaAccountExportRoute(req),
     ]);
@@ -280,9 +314,15 @@ describe("China API route adapters via resolveChinaRuntime", () => {
       { method: "POST" },
     );
 
+    const unauthOutcome = new Request(
+      "https://cn.mindtrace.example.test/api/cn/feedback/outcome",
+      { method: "GET" },
+    );
+
     const authRes = await chinaRoute(wrongOriginPost, "begin");
     const journalRes = await chinaJournalRoute(wrongMethodJournal, "list");
     const feedbackRes = await chinaFeedbackRoute(unauthFeedback, false);
+    const outcomeRes = await chinaFeedbackOutcomeRoute(unauthOutcome);
     const deletionRes = await chinaAccountDeletionRoute(
       wrongOriginPost,
       "status",
@@ -292,6 +332,7 @@ describe("China API route adapters via resolveChinaRuntime", () => {
     expect(authRes.status).toBe(400);
     expect(journalRes.status).toBe(405);
     expect(feedbackRes.status).toBe(403);
+    expect(outcomeRes.status).toBe(401);
     expect(deletionRes.status).toBe(400);
     expect(exportRes.status).toBe(400);
     expect(mocks.overrides.fetcher).not.toHaveBeenCalled();

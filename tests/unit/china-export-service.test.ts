@@ -137,6 +137,20 @@ function feedbackRow(overrides: DatabaseRow = {}): DatabaseRow {
   };
 }
 
+function suggestionOutcomeRow(overrides: DatabaseRow = {}): DatabaseRow {
+  return {
+    app_user_id: scope.appUserId,
+    entry_id: "entry-fictional-001",
+    revision: "2",
+    suggestion_index: 0,
+    attempted: true,
+    helpfulness_rating: 4,
+    created_at: "2026-11-25T14:10:00.000000Z",
+    updated_at: "2026-11-25T14:12:00.500000Z",
+    ...overrides,
+  };
+}
+
 type QueryStep =
   | DatabaseRow[]
   | { error: unknown }
@@ -229,7 +243,7 @@ describe("PostgresExportRepository", () => {
     ).toThrowError(new PostgresError("invalid_data"));
   });
 
-  it("reads account, versioned consents, journals, and succeeded feedback in one BEGIN READ ONLY UserScope transaction", async () => {
+  it("reads account, versioned consents, journals, succeeded feedback, and suggestion outcomes in one BEGIN READ ONLY UserScope transaction", async () => {
     const { pool, calls, releases } = createOfflinePool([
       [
         [accountRow()],
@@ -243,6 +257,7 @@ describe("PostgresExportRepository", () => {
         ],
         [journalRow()],
         [feedbackRow()],
+        [suggestionOutcomeRow()],
       ],
     ]);
 
@@ -251,6 +266,7 @@ describe("PostgresExportRepository", () => {
       maxAiConsents: 10,
       maxJournalEntries: 25,
       maxFeedbackEntries: 25,
+      maxSuggestionOutcomes: 25,
     });
 
     const snapshot = await repository.readExportSnapshot(scope);
@@ -266,6 +282,14 @@ describe("PostgresExportRepository", () => {
       promptVersion: "feedback-v1",
       safetyPolicyVersion: "safety-v1",
     });
+    expect(snapshot!.suggestionOutcomes).toHaveLength(1);
+    expect(snapshot!.suggestionOutcomes![0]).toMatchObject({
+      entryId: "entry-fictional-001",
+      revision: 2,
+      suggestionIndex: 0,
+      attempted: true,
+      helpfulnessRating: 4,
+    });
 
     // All queries ran on a single client inside one BEGIN READ ONLY transaction.
     expect(new Set(calls.map((c) => c.client))).toEqual(new Set([0]));
@@ -278,6 +302,11 @@ describe("PostgresExportRepository", () => {
     expect(calls[7].sql).toContain("state='succeeded'");
     expect(calls[7].sql).not.toContain("operation_id");
     expect(calls[7].values).toEqual([scope.appUserId, 26]);
+    expect(calls[8].sql).toContain(
+      "FROM mindtrace_feedback.suggestion_outcomes",
+    );
+    expect(calls[8].values).toEqual([scope.appUserId, 26]);
+    expect(calls.some((c) => c.sql.includes("safety_events"))).toBe(false);
     expect(calls[calls.length - 1].sql).toBe("COMMIT");
     expect(releases).toHaveBeenCalledWith(0, false);
   });
@@ -325,6 +354,16 @@ describe("PostgresExportRepository", () => {
           [feedbackRow({ app_user_id: otherUserId })],
         ],
       ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow({ app_user_id: otherUserId })],
+        ],
+      ],
     ];
 
     for (const plan of crossUserPlans) {
@@ -337,7 +376,7 @@ describe("PostgresExportRepository", () => {
     }
   });
 
-  it("rejects non-succeeded feedback rows even if returned by the driver", async () => {
+  it("rejects non-succeeded feedback rows and inconsistent suggestion outcome rows even if returned by the driver", async () => {
     const { pool, calls } = createOfflinePool([
       [
         [accountRow()],
@@ -346,8 +385,21 @@ describe("PostgresExportRepository", () => {
         [journalRow()],
         [feedbackRow({ state: "dispatched" })],
       ],
+      [
+        [accountRow()],
+        [productConsentRow()],
+        [aiConsentRow()],
+        [journalRow()],
+        [feedbackRow()],
+        [suggestionOutcomeRow({ attempted: false, helpfulness_rating: 4 })],
+      ],
     ]);
     const repository = new PostgresExportRepository(pool);
+
+    await expect(repository.readExportSnapshot(scope)).rejects.toThrowError(
+      new PostgresError("invalid_data"),
+    );
+    expect(calls[calls.length - 1].sql).toBe("ROLLBACK");
 
     await expect(repository.readExportSnapshot(scope)).rejects.toThrowError(
       new PostgresError("invalid_data"),
@@ -396,6 +448,19 @@ describe("PostgresExportRepository", () => {
           ],
         ],
       ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [
+            suggestionOutcomeRow({ entry_id: "e1", revision: "1" }),
+            suggestionOutcomeRow({ entry_id: "e1", revision: "2" }),
+          ],
+        ],
+      ],
     ];
 
     for (const plan of limitExceededPlans) {
@@ -405,6 +470,7 @@ describe("PostgresExportRepository", () => {
         maxAiConsents: 1,
         maxJournalEntries: 1,
         maxFeedbackEntries: 1,
+        maxSuggestionOutcomes: 1,
       });
 
       await expect(repository.readExportSnapshot(scope)).rejects.toThrowError(
@@ -443,6 +509,7 @@ describe("ChinaExportService", () => {
         [aiConsentRow()],
         [journalRow()],
         [feedbackRow()],
+        [suggestionOutcomeRow()],
       ],
     ]);
     const repository = new PostgresExportRepository(pool);
@@ -474,8 +541,19 @@ describe("ChinaExportService", () => {
     expect(result.document.entryFeedback[0].generatedAt).toBe(
       "2026-11-25T14:06:00.250Z",
     );
+    expect(result.document.suggestionOutcomes).toEqual([
+      {
+        entryId: "entry-fictional-001",
+        revision: 2,
+        suggestionIndex: 0,
+        attempted: true,
+        helpfulnessRating: 4,
+        createdAt: "2026-11-25T14:10:00.000Z",
+        updatedAt: "2026-11-25T14:12:00.500Z",
+      },
+    ]);
 
-    // Ensure no internal IDs or forbidden secrets leaked into the serialized JSON.
+    // Ensure no internal IDs, safety_events audit rows, or forbidden secrets leaked into the serialized JSON.
     expect(result.json).not.toContain(scope.appUserId);
     expect(result.json).not.toContain("SECRET_SYSTEM_PROMPT_MUST_NOT_EXPORT");
     expect(result.json).not.toContain("RAW_MODEL_OUTPUT_MUST_NOT_EXPORT");
@@ -493,8 +571,9 @@ describe("ChinaExportService", () => {
         [aiConsentRow({ accepted: false })],
         [journalRow()],
         [],
+        [],
       ],
-      [[accountRow()], [productConsentRow()], [], [journalRow()], []],
+      [[accountRow()], [productConsentRow()], [], [journalRow()], [], []],
     ]);
     const repository = new PostgresExportRepository(pool);
     const service = new ChinaExportService({
@@ -581,7 +660,7 @@ describe("ChinaExportService", () => {
   it("rejects missing or non-active accounts", async () => {
     const { pool } = createOfflinePool([
       [[]],
-      [[accountRow({ status: "deletion_requested" })], [], [], [], []],
+      [[accountRow({ status: "deletion_requested" })], [], [], [], [], []],
     ]);
     const repository = new PostgresExportRepository(pool);
     const service = new ChinaExportService({
@@ -618,6 +697,7 @@ describe("ChinaExportService", () => {
         [aiConsentRow()],
         [journalRow()],
         [feedbackRow()],
+        [suggestionOutcomeRow()],
       ],
     ]);
 

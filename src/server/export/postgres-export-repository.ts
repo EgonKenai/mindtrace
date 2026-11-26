@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 
 import { feedbackResultSchema } from "@/lib/validation/ai-feedback";
+import { MAX_SUGGESTION_INDEX } from "@/lib/validation/feedback-outcome-safety";
 import {
   accountDataSchema,
   aiProcessingConsentDataSchema,
@@ -53,12 +54,23 @@ export interface ChinaExportRawFeedbackRecord {
   readonly generatedAt: PreciseInstant;
 }
 
+export interface ChinaExportRawSuggestionOutcomeRecord {
+  readonly entryId: string;
+  readonly revision: number;
+  readonly suggestionIndex: typeof MAX_SUGGESTION_INDEX;
+  readonly attempted: boolean;
+  readonly helpfulnessRating: number | null;
+  readonly createdAt: PreciseInstant;
+  readonly updatedAt: PreciseInstant;
+}
+
 export interface ChinaExportSnapshot {
   readonly account: AccountData;
   readonly productConsents: readonly ProductConsentData[];
   readonly aiConsents: readonly AiProcessingConsentData[];
   readonly journalEntries: readonly JournalRecord[];
   readonly feedbackEntries: readonly ChinaExportRawFeedbackRecord[];
+  readonly suggestionOutcomes?: readonly ChinaExportRawSuggestionOutcomeRecord[];
 }
 
 export interface ChinaExportRepository {
@@ -73,6 +85,7 @@ export interface ChinaExportRepositoryLimits {
   readonly maxAiConsents?: number;
   readonly maxJournalEntries?: number;
   readonly maxFeedbackEntries?: number;
+  readonly maxSuggestionOutcomes?: number;
 }
 
 const positiveRevisionSchema = z
@@ -82,6 +95,14 @@ const positiveRevisionSchema = z
   .refine((value) => Number.isSafeInteger(value));
 
 const feedbackEntryIdSchema = z.string().min(1).max(128);
+const suggestionIndexSchema = z.literal(MAX_SUGGESTION_INDEX);
+const suggestionAttemptedSchema = z.boolean();
+const suggestionHelpfulnessRatingSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(5)
+  .nullable();
 
 const exportRepositoryLimitsSchema = z
   .object({
@@ -109,6 +130,12 @@ const exportRepositoryLimitsSchema = z
       .min(1)
       .max(CHINA_EXPORT_LIMITS.maxFeedbackEntries)
       .default(CHINA_EXPORT_LIMITS.maxFeedbackEntries),
+    maxSuggestionOutcomes: z
+      .number()
+      .int()
+      .min(1)
+      .max(CHINA_EXPORT_LIMITS.maxSuggestionOutcomes)
+      .default(CHINA_EXPORT_LIMITS.maxSuggestionOutcomes),
   })
   .strict();
 
@@ -136,6 +163,10 @@ const journalOrder = `occurred_at_seconds DESC,occurred_at_nanoseconds DESC,crea
 
 const feedbackColumns = `app_user_id,entry_id,revision::text AS revision,state,result,metadata,
  to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at`;
+
+const suggestionOutcomeColumns = `app_user_id,entry_id,revision::text AS revision,suggestion_index::integer AS suggestion_index,attempted,helpfulness_rating::integer AS helpfulness_rating,
+ to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+ to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at`;
 
 function assertRowBelongsToScope(row: DatabaseRow, scope: UserScope): void {
   if (row.app_user_id !== scope.appUserId) {
@@ -238,6 +269,42 @@ function mapFeedbackRow(
     result,
     metadata,
     generatedAt,
+  };
+}
+
+function mapSuggestionOutcomeRow(
+  row: DatabaseRow,
+  scope: UserScope,
+): ChinaExportRawSuggestionOutcomeRecord {
+  assertRowBelongsToScope(row, scope);
+  const entryId = parseRepositoryData(feedbackEntryIdSchema, row.entry_id);
+  const revision = parseRepositoryData(positiveRevisionSchema, row.revision);
+  const suggestionIndex = parseRepositoryData(
+    suggestionIndexSchema,
+    row.suggestion_index,
+  );
+  const attempted = parseRepositoryData(
+    suggestionAttemptedSchema,
+    row.attempted,
+  );
+  const helpfulnessRating = parseRepositoryData(
+    suggestionHelpfulnessRatingSchema,
+    row.helpfulness_rating,
+  );
+  if (!attempted && helpfulnessRating !== null) {
+    throw new PostgresError("invalid_data");
+  }
+  const createdAt = instantFromTimestamp(row.created_at);
+  const updatedAt = instantFromTimestamp(row.updated_at);
+
+  return {
+    entryId,
+    revision,
+    suggestionIndex,
+    attempted,
+    helpfulnessRating,
+    createdAt,
+    updatedAt,
   };
 }
 
@@ -503,12 +570,27 @@ export class PostgresExportRepository implements ChinaExportRepository {
           mapFeedbackRow(row, owner),
         );
 
+        const suggestionOutcomeResult = await tx.query(
+          `SELECT ${suggestionOutcomeColumns} FROM mindtrace_feedback.suggestion_outcomes WHERE app_user_id=$1 ORDER BY updated_at DESC, entry_id COLLATE "C" DESC, revision DESC, suggestion_index ASC LIMIT $2`,
+          [owner.appUserId, this.limits.maxSuggestionOutcomes + 1],
+        );
+        if (
+          suggestionOutcomeResult.rows.length >
+          this.limits.maxSuggestionOutcomes
+        ) {
+          throw new ChinaExportSchemaError("EXPORT_LIMIT_EXCEEDED");
+        }
+        const suggestionOutcomes = suggestionOutcomeResult.rows.map((row) =>
+          mapSuggestionOutcomeRow(row, owner),
+        );
+
         return {
           account,
           productConsents,
           aiConsents,
           journalEntries,
           feedbackEntries,
+          suggestionOutcomes,
         };
       },
       signal,

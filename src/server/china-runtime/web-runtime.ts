@@ -5,6 +5,7 @@ import {
   UnconfiguredAiFeedbackProvider,
   type AiFeedbackProvider,
 } from "@/server/ai/provider";
+import type { SafetyClassifier } from "@/server/ai/safety-classifier";
 import { createIsolatedChinaAuth } from "@/server/auth/china/factory";
 import {
   getChinaLocalRuntime,
@@ -35,7 +36,10 @@ import {
 import { ChinaExportService } from "@/server/export/china-export-service";
 import { PostgresExportRepository } from "@/server/export/postgres-export-repository";
 import { ChinaFeedbackService } from "@/server/journal/china-feedback";
-import { createChinaFeedbackProvider } from "@/server/journal/china-feedback-provider";
+import {
+  createChinaFeedbackProvider,
+  createChinaSafetyClassifier,
+} from "@/server/journal/china-feedback-provider";
 
 import {
   parseChinaWebRuntimeConfig,
@@ -66,6 +70,9 @@ export interface ChinaWebRuntimeOverrides {
   readonly createFeedbackProvider?: (
     config: Extract<ChinaWebRuntimeConfig["aiFeedback"], { enabled: true }>,
   ) => AiFeedbackProvider;
+  readonly createSafetyClassifier?: (
+    config: Extract<ChinaWebRuntimeConfig["aiFeedback"], { enabled: true }>,
+  ) => SafetyClassifier;
   readonly logger?: (record: Readonly<Record<string, unknown>>) => void;
 }
 
@@ -192,17 +199,31 @@ export function createChinaWebRuntime(
     keys: config.keys,
   });
 
-  const feedbackProvider: AiFeedbackProvider = config.aiFeedback.enabled
-    ? makeFeedbackProvider(config.aiFeedback)
+  const enabledAiConfig = config.aiFeedback.enabled ? config.aiFeedback : null;
+  const feedbackProvider: AiFeedbackProvider = enabledAiConfig
+    ? makeFeedbackProvider(enabledAiConfig)
     : new UnconfiguredAiFeedbackProvider();
-  const feedbackTimeoutMs = config.aiFeedback.enabled
-    ? config.aiFeedback.timeoutMs
+  const customSafetyClassifier = overrides.createSafetyClassifier;
+  const safetyClassifier: SafetyClassifier = enabledAiConfig
+    ? createChinaSafetyClassifier(
+        {
+          apiKey: enabledAiConfig.apiKey,
+          baseUrl: enabledAiConfig.baseUrl,
+          model: enabledAiConfig.model,
+          timeoutMs: enabledAiConfig.timeoutMs,
+          fetcher,
+        },
+        customSafetyClassifier
+          ? () => customSafetyClassifier(enabledAiConfig)
+          : undefined,
+      )
+    : createChinaSafetyClassifier(null);
+  const feedbackTimeoutMs = enabledAiConfig
+    ? enabledAiConfig.timeoutMs
     : 30_000;
   const feedbackMetadata: Record<string, string> = {
-    sourceType: config.aiFeedback.enabled ? "ai_generated" : "safe_fallback",
-    modelVersion: config.aiFeedback.enabled
-      ? config.aiFeedback.model
-      : "unconfigured",
+    sourceType: enabledAiConfig ? "ai_generated" : "safe_fallback",
+    modelVersion: enabledAiConfig ? enabledAiConfig.model : "unconfigured",
     promptVersion: CHINA_FEEDBACK_PROMPT_VERSION,
     safetyPolicyVersion: CHINA_FEEDBACK_SAFETY_POLICY_VERSION,
   };
@@ -213,6 +234,7 @@ export function createChinaWebRuntime(
     (handle) => flow.service.authorize(handle, true),
     feedbackMetadata,
     feedbackTimeoutMs,
+    safetyClassifier,
   );
 
   const runtime: ChinaLocalRuntime = Object.freeze({

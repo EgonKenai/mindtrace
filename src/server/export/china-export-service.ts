@@ -158,6 +158,15 @@ function buildExportCandidate(
       metadata: sanitizeChinaExportFeedbackMetadata(feedback.metadata),
       generatedAt: formatExportInstantIso(feedback.generatedAt),
     })),
+    suggestionOutcomes: (snapshot.suggestionOutcomes ?? []).map((outcome) => ({
+      entryId: outcome.entryId,
+      revision: outcome.revision,
+      suggestionIndex: outcome.suggestionIndex,
+      attempted: outcome.attempted,
+      helpfulnessRating: outcome.helpfulnessRating,
+      createdAt: formatExportInstantIso(outcome.createdAt),
+      updatedAt: formatExportInstantIso(outcome.updatedAt),
+    })),
   };
 }
 
