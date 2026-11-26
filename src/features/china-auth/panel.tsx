@@ -45,14 +45,53 @@ export class ChinaDeletionClientError extends Error {
   }
 }
 
+export class ChinaExportClientError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+    this.name = "ChinaExportClientError";
+  }
+}
+
+export interface ChinaExportDownloadResult {
+  readonly filename: string;
+  readonly blob: Blob;
+}
+
+export interface ExportDownloadRuntime {
+  readonly createObjectURL: (blob: Blob) => string;
+  readonly revokeObjectURL: (url: string) => void;
+  readonly triggerAnchor: (url: string, filename: string) => void;
+}
+
+const DEFAULT_EXPORT_FILENAME = "mindtrace-export.json";
+const SAFE_EXPORT_FILENAME_PATTERN = /^[a-zA-Z0-9-]{1,123}\.json$/;
+
 export function mapDeletionErrorMessage(code: string): string {
   const table = t.deletion.errors as Readonly<Record<string, string>>;
   return table[code] ?? t.deletion.errors.UNAVAILABLE;
 }
 
+export function mapExportErrorMessage(code: string): string {
+  const table = t.export.errors as Readonly<Record<string, string>>;
+  return table[code] ?? t.export.errors.UNAVAILABLE;
+}
+
+export function parseSafeExportFilename(
+  contentDisposition: string | null,
+): string {
+  if (!contentDisposition) return DEFAULT_EXPORT_FILENAME;
+  const match = /filename=(?:"([^"]+)"|([^;\s]+))/i.exec(contentDisposition);
+  const candidate = (match?.[1] ?? match?.[2] ?? "").trim();
+  return SAFE_EXPORT_FILENAME_PATTERN.test(candidate)
+    ? candidate
+    : DEFAULT_EXPORT_FILENAME;
+}
+
 async function fetchSessionCsrf(
   fetchImpl: typeof fetch,
   signal?: AbortSignal,
+  createError: (code: string) => Error = (code) =>
+    new ChinaDeletionClientError(code),
 ): Promise<string> {
   const response = await fetchImpl("/api/cn/auth/session", {
     method: "POST",
@@ -61,15 +100,100 @@ async function fetchSessionCsrf(
     signal,
   });
   if (!response.ok) {
-    throw new ChinaDeletionClientError(
+    throw createError(
       response.status === 401 ? "UNAUTHENTICATED" : "UNAVAILABLE",
     );
   }
   const payload = (await response.json()) as { csrf?: unknown };
   if (typeof payload.csrf !== "string" || payload.csrf.length === 0) {
-    throw new ChinaDeletionClientError("UNAUTHENTICATED");
+    throw createError("UNAUTHENTICATED");
   }
   return payload.csrf;
+}
+
+export async function requestAccountExport(
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<ChinaExportDownloadResult> {
+  const csrf = await fetchSessionCsrf(
+    fetchImpl,
+    signal,
+    (code) => new ChinaExportClientError(code),
+  );
+  const response = await fetchImpl("/api/cn/account/export", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    signal,
+    headers: {
+      "Content-Type": "application/json",
+      "x-mindtrace-csrf": csrf,
+    },
+    body: JSON.stringify({}),
+  });
+  if (!response.ok) {
+    let payload: { error?: { code?: unknown } } | null = null;
+    try {
+      payload = (await response.json()) as { error?: { code?: unknown } };
+    } catch {
+      payload = null;
+    }
+    const code =
+      typeof payload?.error?.code === "string"
+        ? payload.error.code
+        : response.status === 401
+          ? "UNAUTHENTICATED"
+          : "UNAVAILABLE";
+    throw new ChinaExportClientError(code);
+  }
+  const contentType = response.headers
+    .get("content-type")
+    ?.split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (contentType !== "application/json") {
+    throw new ChinaExportClientError("UNAVAILABLE");
+  }
+  const filename = parseSafeExportFilename(
+    response.headers.get("content-disposition"),
+  );
+  const blob = await response.blob();
+  return { filename, blob };
+}
+
+function defaultExportDownloadRuntime(): ExportDownloadRuntime {
+  return {
+    createObjectURL: (blob) => URL.createObjectURL(blob),
+    revokeObjectURL: (url) => URL.revokeObjectURL(url),
+    triggerAnchor: (url, filename) => {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.rel = "noopener noreferrer";
+      link.style.display = "none";
+      document.body.appendChild(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+      }
+    },
+  };
+}
+
+export function triggerExportBlobDownload(
+  result: ChinaExportDownloadResult,
+  runtime: ExportDownloadRuntime = defaultExportDownloadRuntime(),
+): void {
+  const safeFilename = parseSafeExportFilename(
+    `attachment; filename="${result.filename}"`,
+  );
+  const objectUrl = runtime.createObjectURL(result.blob);
+  try {
+    runtime.triggerAnchor(objectUrl, safeFilename);
+  } finally {
+    runtime.revokeObjectURL(objectUrl);
+  }
 }
 
 async function postDeletionApi<T>(
@@ -144,6 +268,64 @@ export function cancelAccountDeletion(
     "cancel",
     { deletionId },
     fetchImpl,
+  );
+}
+
+export function ChinaAccountExportSection({
+  fetchImpl = fetch,
+  downloadRuntime,
+}: {
+  fetchImpl?: typeof fetch;
+  downloadRuntime?: ExportDownloadRuntime;
+}) {
+  const e = t.export;
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+
+  async function handleExport() {
+    if (busy) return;
+    setBusy(true);
+    setErrorCode(null);
+    setFeedback("");
+    try {
+      const result = await requestAccountExport(fetchImpl);
+      triggerExportBlobDownload(result, downloadRuntime);
+      setFeedback(`${e.success}${result.filename}`);
+    } catch (error) {
+      setErrorCode(
+        error instanceof ChinaExportClientError ? error.code : "UNAVAILABLE",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="cn-account-export-heading">
+      <h2 id="cn-account-export-heading">{e.title}</h2>
+      <p>{e.description}</p>
+      <p>{e.recentAuthHint}</p>
+      <button type="button" disabled={busy} onClick={handleExport}>
+        {busy ? e.downloadingButton : e.downloadButton}
+      </button>
+      {feedback && (
+        <p role="status" aria-live="polite">
+          {feedback}
+        </p>
+      )}
+      {errorCode && (
+        <div role="alert">
+          <p>{mapExportErrorMessage(errorCode)}</p>
+          {(errorCode === "RECENT_AUTH_REQUIRED" ||
+            errorCode === "UNAUTHENTICATED") && (
+            <p>
+              <Link href="/cn/auth/login">{e.reloginLink}</Link>
+            </p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -452,6 +634,7 @@ export function ChinaAuthPanel({
           <button disabled={busy} onClick={logout}>
             {t.logout}
           </button>
+          <ChinaAccountExportSection />
           <ChinaAccountDeletionSection />
         </>
       ) : (

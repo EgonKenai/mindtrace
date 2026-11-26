@@ -71,4 +71,27 @@ export const cnAuth = {
       UNAVAILABLE: "账户删除服务暂不可用，请稍后再试。",
     },
   },
+  export: {
+    title: "数据导出",
+    description:
+      "你可以将个人账户信息、同意记录、日记与反馈记录导出为一份本地 JSON 文件。导出文件包含你的个人记录，请妥善保存在可信设备中。",
+    recentAuthHint:
+      "为保护个人隐私，下载数据前需要近期完成过登录验证；如果距离上次登录时间较长，请先重新登录。",
+    downloadButton: "导出我的数据（JSON）",
+    downloadingButton: "正在准备导出文件…",
+    success: "已生成并开始下载个人数据导出文件：",
+    reloginLink: "前往重新登录",
+    errors: {
+      RECENT_AUTH_REQUIRED:
+        "为保护个人数据安全，请先退出并重新登录验证身份后，再导出个人数据。",
+      ACCOUNT_NOT_ACTIVE:
+        "当前账户状态暂不支持导出数据（例如账户已进入删除流程）。",
+      EXPORT_LIMIT_EXCEEDED:
+        "当前可导出的记录数量超出单次导出上限，暂时无法直接下载。",
+      EXPORT_PAYLOAD_TOO_LARGE:
+        "导出文件体积超出单次下载上限，暂时无法直接下载。",
+      UNAUTHENTICATED: "登录状态已失效，请重新登录后再试。",
+      UNAVAILABLE: "数据导出服务暂不可用，请稍后再试。",
+    },
+  },
 };
