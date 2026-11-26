@@ -5,6 +5,17 @@ const fs = require("node:fs"),
 const profiles = require("./postgres-test-targets.cjs");
 const profile = profiles.target("feedback-v2");
 const { hashes } = require("./postgres-feedback-migration.cjs");
+const extendedHashes = [
+  [
+    "0005_account_deletion.up.sql",
+    "bb04b456bb2cd7bd921fd190dbdc38f67346c02496e2d85d4c4fa271c2e8eef0",
+  ],
+  [
+    "0006_account_export_readonly.up.sql",
+    "a3cb3d7abd2f0375bd7f5ae5668a092cdd11a2a8befe90ef88f60edc55293bd9",
+  ],
+];
+const allHashes = [...hashes, ...extendedHashes];
 const passwordKeys = [
   "MINDTRACE_PG_TEST_ADMIN_PASSWORD",
   "MINDTRACE_PG_APP_PASSWORD",
@@ -13,8 +24,15 @@ const passwordKeys = [
   "MINDTRACE_PG_AUTH_WORKER_PASSWORD",
   "MINDTRACE_PG_PUBLIC_PASSWORD",
 ];
-function verifySources(root) {
-  return hashes.map(([file, hash]) => {
+function resolveTargetVersion(targetVersion = 4) {
+  if (targetVersion !== 4 && targetVersion !== 6) {
+    throw new Error("V2_TARGET_VERSION_REJECTED");
+  }
+  return targetVersion;
+}
+function verifySources(root, { targetVersion = 4 } = {}) {
+  const count = resolveTargetVersion(targetVersion);
+  return allHashes.slice(0, count).map(([file, hash]) => {
     const text = fs.readFileSync(
       path.join(root, "db/postgres/migrations", file),
       "utf8",
@@ -24,14 +42,55 @@ function verifySources(root) {
     return text;
   });
 }
+function buildV2BrowserEnv(
+  baseEnv,
+  { targetVersion = 4, includeDeletion = false, includeExport = false } = {},
+) {
+  const version = resolveTargetVersion(targetVersion);
+  if (includeExport && !includeDeletion) {
+    throw new Error("V2_EXPORT_REQUIRES_DELETION");
+  }
+  if ((includeDeletion || includeExport) && version < 6) {
+    throw new Error("V2_SCHEMA_VERSION_6_REQUIRED");
+  }
+  const env = {
+    ...baseEnv,
+    MINDTRACE_PG_CHINA_BROWSER_AUTHORIZATION: "LOCAL_BROWSER_ONLY",
+    MINDTRACE_PG_FEEDBACK_AUTHORIZATION: "LOCAL_FEEDBACK_ONLY",
+  };
+  if (includeDeletion) {
+    env.MINDTRACE_PG_DELETION_AUTHORIZATION = "LOCAL_DELETION_ONLY";
+  } else {
+    delete env.MINDTRACE_PG_DELETION_AUTHORIZATION;
+  }
+  if (includeExport) {
+    env.MINDTRACE_PG_EXPORT_AUTHORIZATION = "LOCAL_EXPORT_ONLY";
+  } else {
+    delete env.MINDTRACE_PG_EXPORT_AUTHORIZATION;
+  }
+  return env;
+}
 async function bootstrap(
   createClient,
-  { fresh, secrets, clusterId, root, report = () => {}, resume = false },
+  {
+    fresh,
+    secrets,
+    clusterId,
+    root,
+    report = () => {},
+    resume = false,
+    targetVersion = 4,
+    applyPending = false,
+  },
 ) {
   let stage = "validate",
     client,
     unknown = false;
   try {
+    const versionTarget = resolveTargetVersion(targetVersion);
+    if (applyPending && (fresh || versionTarget !== 6)) {
+      throw new Error("V2_UPGRADE_MODE_REJECTED");
+    }
     if (resume && (!fresh || (clusterId !== null && clusterId !== undefined)))
       throw new Error("V2_RESUME_STATE_REJECTED");
     let observedClusterId = clusterId;
@@ -43,7 +102,7 @@ async function bootstrap(
       )
     )
       throw new Error("V2_CREDENTIAL_PAYLOAD_REJECTED");
-    const sql = verifySources(root);
+    const sql = verifySources(root, { targetVersion: versionTarget });
     const connect = async (database) => {
       const c = createClient({
         host: profile.host,
@@ -138,14 +197,14 @@ async function bootstrap(
       );
       unknown = false;
       report({ stage, passed: true });
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < versionTarget; i++) {
         stage = `migration_${i + 1}`;
         report({ stage, attempts: 1 });
         unknown = true;
         await bound.c.query(
           sql[i]
-            .replace(":'migration_sha256'", `'${hashes[i][1]}'`)
-            .replace(":'core_sha256'", `'${hashes[0][1]}'`),
+            .replace(":'migration_sha256'", `'${allHashes[i][1]}'`)
+            .replace(":'core_sha256'", `'${allHashes[0][1]}'`),
         );
         const row = (
           await bound.c.query(
@@ -153,7 +212,7 @@ async function bootstrap(
             [i + 1],
           )
         ).rows[0];
-        if (row?.checksum !== hashes[i][1])
+        if (row?.checksum !== allHashes[i][1])
           throw new Error("V2_REGISTRATION_REJECTED");
         unknown = false;
         report({ stage, passed: true, registered: true });
@@ -182,6 +241,49 @@ async function bootstrap(
       unknown = true;
       await bound.c.query("COMMIT");
       unknown = false;
+    } else if (applyPending) {
+      stage = "upgrade_preflight";
+      report({ stage });
+      const existing = (
+        await bound.c.query(
+          "SELECT version::int,checksum FROM mindtrace_meta.schema_migrations ORDER BY version",
+        )
+      ).rows;
+      if (
+        existing.length < 4 ||
+        existing.length > versionTarget ||
+        existing.some(
+          (v, i) => v.version !== i + 1 || v.checksum !== allHashes[i][1],
+        )
+      )
+        throw new Error("V2_REGISTRATION_REJECTED");
+      const existingTables = require("./postgres-feedback-migration.cjs")
+        .tables.concat("mindtrace_feedback.entries")
+        .concat(existing.length >= 5 ? ["mindtrace_deletion.tasks"] : []);
+      for (const table of existingTables)
+        if (
+          (await bound.c.query(`SELECT count(*)::int AS n FROM ${table}`))
+            .rows[0]?.n !== 0
+        )
+          throw new Error("V2_TABLE_NOT_EMPTY");
+      for (let i = existing.length; i < versionTarget; i++) {
+        stage = `migration_${i + 1}`;
+        report({ stage, attempts: 1 });
+        unknown = true;
+        await bound.c.query(
+          sql[i].replace(":'migration_sha256'", `'${allHashes[i][1]}'`),
+        );
+        const row = (
+          await bound.c.query(
+            "SELECT checksum FROM mindtrace_meta.schema_migrations WHERE version=$1",
+            [i + 1],
+          )
+        ).rows[0];
+        if (row?.checksum !== allHashes[i][1])
+          throw new Error("V2_REGISTRATION_REJECTED");
+        unknown = false;
+        report({ stage, passed: true, registered: true });
+      }
     }
     stage = "validate_versions";
     report({ stage });
@@ -191,22 +293,26 @@ async function bootstrap(
       )
     ).rows;
     if (
-      versions.length !== 4 ||
+      versions.length !== versionTarget ||
       versions.some(
-        (v, i) => v.version !== i + 1 || v.checksum !== hashes[i][1],
+        (v, i) => v.version !== i + 1 || v.checksum !== allHashes[i][1],
       )
     )
       throw new Error("V2_REGISTRATION_REJECTED");
-    const tables = require("./postgres-feedback-migration.cjs").tables.concat(
-      "mindtrace_feedback.entries",
-    );
+    const tables = require("./postgres-feedback-migration.cjs")
+      .tables.concat("mindtrace_feedback.entries")
+      .concat(versionTarget >= 6 ? ["mindtrace_deletion.tasks"] : []);
     for (const table of tables)
       if (
         (await bound.c.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0]
           ?.n !== 0
       )
         throw new Error("V2_TABLE_NOT_EMPTY");
-    return { clusterId: bound.id, stage: "bootstrap_verified" };
+    return {
+      clusterId: bound.id,
+      stage: "bootstrap_verified",
+      schemaVersion: versionTarget,
+    };
   } catch {
     report({
       stage,
@@ -219,13 +325,21 @@ async function bootstrap(
     if (client) await client.end().catch(() => {});
   }
 }
-module.exports = { bootstrap, passwordKeys, verifySources };
+module.exports = {
+  bootstrap,
+  buildV2BrowserEnv,
+  extendedHashes,
+  allHashes,
+  passwordKeys,
+  verifySources,
+};
 if (require.main === module) {
   const { safeEnvironment } = require("./china-browser-build.cjs");
   const root = path.resolve(__dirname, "..");
   if (process.argv[2] === "--check-sources") {
     try {
-      verifySources(root);
+      const targetVersion = process.argv.includes("--target-version=6") ? 6 : 4;
+      verifySources(root, { targetVersion });
       process.stdout.write("V2_SOURCES_VERIFIED\n");
     } catch {
       process.exitCode = 1;
@@ -289,12 +403,22 @@ if (require.main === module) {
             return;
           }
           executionStage = "test_preflight";
+          const targetVersion = packet.targetVersion ?? 4;
+          const applyPending = packet.applyPending === true;
+          if (
+            packet.mode === "upgrade" &&
+            (packet.fresh || !applyPending || targetVersion !== 6)
+          ) {
+            throw new Error("V2_UPGRADE_MODE_REJECTED");
+          }
           const result = await bootstrap((c) => new Client(c), {
             ...packet,
+            targetVersion,
+            applyPending,
             root,
             report,
           });
-          if (packet.mode === "bootstrap") {
+          if (packet.mode === "bootstrap" || packet.mode === "upgrade") {
             report(result);
             return;
           }
@@ -315,16 +439,17 @@ if (require.main === module) {
             rows: logins.rows,
           });
           if (!logins.passed) throw new Error("V2_LOGIN_FAILED");
-          process.env.MINDTRACE_PG_CHINA_BROWSER_AUTHORIZATION =
-            "LOCAL_BROWSER_ONLY";
-          process.env.MINDTRACE_PG_FEEDBACK_AUTHORIZATION =
-            "LOCAL_FEEDBACK_ONLY";
+          const browserEnv = buildV2BrowserEnv(process.env, {
+            targetVersion,
+            includeDeletion: packet.includeDeletion === true,
+            includeExport: packet.includeExport === true,
+          });
           const { spawnSync } = require("node:child_process");
           executionStage = "browser_dispatch";
-          process.env.MINDTRACE_PG_PARENT_RUN = path
+          browserEnv.MINDTRACE_PG_PARENT_RUN = path
             .basename(packet.evidenceDirectory)
             .replace(/^postgres-v2-/, "");
-          if (!/^[a-f0-9]{32}$/.test(process.env.MINDTRACE_PG_PARENT_RUN))
+          if (!/^[a-f0-9]{32}$/.test(browserEnv.MINDTRACE_PG_PARENT_RUN))
             throw new Error("PARENT_RUN_REJECTED");
           report({ stage: "browser_started" });
           const child = spawnSync(
@@ -332,7 +457,7 @@ if (require.main === module) {
             [path.join(__dirname, "run-china-browser.cjs")],
             {
               cwd: root,
-              env: process.env,
+              env: browserEnv,
               stdio: "inherit",
               windowsHide: true,
               timeout: 600000,

@@ -1,15 +1,16 @@
-param([switch]$AuthorizeLocalFeedbackV2,[switch]$Initialize,[switch]$Reuse,[switch]$Resume,[string]$InspectionRun)
+param([switch]$AuthorizeLocalFeedbackV2,[switch]$Initialize,[switch]$Reuse,[switch]$Resume,[switch]$UpgradeTo0006,[switch]$IncludeDeletion,[switch]$IncludeExport,[string]$InspectionRun)
 $ErrorActionPreference='Stop'
-if(-not $AuthorizeLocalFeedbackV2 -or (([int][bool]$Initialize+[int][bool]$Reuse+[int][bool]$Resume) -ne 1)){throw 'V2_EXPLICIT_SINGLE_MODE_REQUIRED'}
+if(-not $AuthorizeLocalFeedbackV2 -or (([int][bool]$Initialize+[int][bool]$Reuse+[int][bool]$Resume+[int][bool]$UpgradeTo0006) -ne 1)){throw 'V2_EXPLICIT_SINGLE_MODE_REQUIRED'}
 if(-not $Resume -and $InspectionRun){throw 'V2_RESUME_RECEIPT_SCOPE_REJECTED'}
 if($PSVersionTable.PSEdition -cne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5){throw 'V2_WINDOWS_POWERSHELL51_REQUIRED'}
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'));if($root -cne 'D:\Projects\AI-Mood-Journal'){throw 'V2_REPOSITORY_REJECTED'}
 . (Join-Path $PSScriptRoot 'postgres-v2-security.ps1')
 . (Join-Path $PSScriptRoot 'postgres-v2-process.ps1')
 . (Join-Path $PSScriptRoot 'postgres-v2-recovery.ps1')
+$schemaOptions=Resolve-V2SchemaOptions ([bool]$Initialize) ([bool]$Reuse) ([bool]$Resume) ([bool]$UpgradeTo0006) ([bool]$IncludeDeletion) ([bool]$IncludeExport)
 $base='D:\MindTraceLocal\postgres16-feedback-v2';$data=Join-Path $base 'data';$bin='D:\MindTraceLocal\postgres16-test\pgsql\bin';$vault=Join-Path $base 'secrets\credentials.dpapi'
 $run=[Guid]::NewGuid().ToString('N');$dir=Join-Path $root ".tmp\postgres-v2-$run"
-$result=[ordered]@{profile='feedback-v2';stage='preflight';passed=$false;suitePassed=$false;databaseCleanup=$false;httpsClosed=$false;started=$false;stopped=$false;failure=$null;nodePhases=@()}
+$result=[ordered]@{profile='feedback-v2';mode=$schemaOptions.mode;targetVersion=$schemaOptions.targetVersion;stage='preflight';passed=$false;suitePassed=$false;upgradePassed=$false;databaseCleanup=$false;httpsClosed=$false;started=$false;stopped=$false;failure=$null;nodePhases=@()}
 $payload=$null;$started=$false;$startAttempted=$false;$pipe=$null;$resumeLock=$null
 function Stage([string]$Name){$result.stage=$Name;if(Test-Path -LiteralPath $dir){Write-V2AtomicJson (Join-Path $dir 'result.json') $result;Write-V2AtomicJson (Join-Path $dir (([DateTime]::UtcNow.Ticks.ToString())+'-'+[Guid]::NewGuid().ToString('N')+'.event.json')) @{stage=$Name;started=$result.started;stopped=$result.stopped}}}
 function Native([string]$File,[string]$Arguments){
@@ -17,7 +18,7 @@ function Native([string]$File,[string]$Arguments){
 }
 function NodePhase([string]$Mode,[bool]$Fresh){
  $info=New-V2ProcessInfo (Get-Command node -ErrorAction Stop).Source ('"'+(Join-Path $PSScriptRoot 'postgres-v2-bootstrap.cjs')+'" --v2-authorized') $root
- $packet=@{mode=$Mode;fresh=$Fresh;resume=([bool]$Resume -and $Mode -ceq 'bootstrap');secrets=@($payload.passwords);clusterId=$payload.clusterId;evidenceDirectory=$dir}|ConvertTo-Json -Compress -Depth 4
+ $packet=@{mode=$Mode;fresh=$Fresh;resume=([bool]$Resume -and $Mode -ceq 'bootstrap');targetVersion=$schemaOptions.targetVersion;applyPending=([bool]$schemaOptions.applyPending -and $Mode -ceq 'upgrade');includeDeletion=[bool]$schemaOptions.includeDeletion;includeExport=[bool]$schemaOptions.includeExport;secrets=@($payload.passwords);clusterId=$payload.clusterId;evidenceDirectory=$dir}|ConvertTo-Json -Compress -Depth 4
  try{$execution=[MindTraceV2Process]::Run($info,$packet,$true,$true,720000,5000,3000,730000);$result['nodeExitCode']=$execution.ExitCode;$output=$execution.Output
   $records=@($output -split "`n"|Where-Object {$_}|ForEach-Object {try{$_|ConvertFrom-Json -ErrorAction Stop}catch{}})
   # Only the fixed stage/status view is copied to ordinary logs, not credential packets or IDs.
@@ -47,16 +48,19 @@ try{
  }
  foreach($path in @('D:\MindTraceLocal','D:\MindTraceLocal\postgres16-test',$bin)){if((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'V2_PARENT_LINK_REJECTED'}}
  $portOccupied=@([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()|Where-Object Port -eq 55433).Count -gt 0
- Assert-V2ModeState ([bool]$Initialize) ([bool]($Reuse -or $Resume)) (Test-Path -LiteralPath $base) $portOccupied (Test-Path -LiteralPath (Join-Path $data 'postmaster.pid'))
+ Assert-V2ModeState ([bool]$Initialize) ([bool]($Reuse -or $Resume -or $UpgradeTo0006)) (Test-Path -LiteralPath $base) $portOccupied (Test-Path -LiteralPath (Join-Path $data 'postmaster.pid'))
  if((Get-PSDrive D).Free -lt 4GB){throw 'V2_DISK_HEADROOM_REQUIRED'}
- $binaries=$(if($Resume){@('postgres.exe','psql.exe','pg_ctl.exe')}else{@('postgres.exe','psql.exe','pg_ctl.exe','initdb.exe')})
+ $binaries=$(if($Resume -or $UpgradeTo0006){@('postgres.exe','psql.exe','pg_ctl.exe')}else{@('postgres.exe','psql.exe','pg_ctl.exe','initdb.exe')})
  foreach($exe in $binaries){if((Native (Join-Path $bin $exe) '--version') -notmatch '16\.16\b'){throw 'V2_BINARY_VERSION_REJECTED'}}
- [void](Native (Get-Command node -ErrorAction Stop).Source ('"'+(Join-Path $PSScriptRoot 'postgres-v2-bootstrap.cjs')+'" --check-sources'))
+ $sourceCheckArgs='"'+(Join-Path $PSScriptRoot 'postgres-v2-bootstrap.cjs')+'" --check-sources'
+ if($schemaOptions.targetVersion -eq 6){$sourceCheckArgs+=' --target-version=6'}
+ [void](Native (Get-Command node -ErrorAction Stop).Source $sourceCheckArgs)
  if($Initialize -and (Test-Path -LiteralPath $base)){throw 'V2_TARGET_EXISTS_NO_OVERWRITE'}
- if(($Reuse -or $Resume) -and (-not(Test-Path -LiteralPath (Join-Path $data 'PG_VERSION')))){throw 'V2_REUSE_CLUSTER_REQUIRED'}
- if($Reuse -or $Resume){Assert-V2PrivateAcl $base;if((Get-Item -LiteralPath $data).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'V2_DATA_LINK_REJECTED'};if(@(Get-ChildItem -LiteralPath (Join-Path $data 'pg_tblspc') -Force).Count){throw 'V2_TABLESPACES_REJECTED'};if((Get-Item -LiteralPath (Join-Path $data 'pg_wal')).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'V2_WAL_LINK_REJECTED'}}
- if($Reuse -and (Test-Path -LiteralPath (Join-Path $data 'postmaster.pid'))){throw 'V2_ALREADY_RUNNING'}
- if((Read-Host 'Type INIT FEEDBACK V2, REUSE FEEDBACK V2 or RESUME FEEDBACK V2 for the selected mode') -cne $(if($Initialize){'INIT FEEDBACK V2'}elseif($Resume){'RESUME FEEDBACK V2'}else{'REUSE FEEDBACK V2'})){throw 'V2_DECLINED'}
+ if(($Reuse -or $Resume -or $UpgradeTo0006) -and (-not(Test-Path -LiteralPath (Join-Path $data 'PG_VERSION')))){throw 'V2_REUSE_CLUSTER_REQUIRED'}
+ if($Reuse -or $Resume -or $UpgradeTo0006){Assert-V2PrivateAcl $base;if((Get-Item -LiteralPath $data).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'V2_DATA_LINK_REJECTED'};if(@(Get-ChildItem -LiteralPath (Join-Path $data 'pg_tblspc') -Force).Count){throw 'V2_TABLESPACES_REJECTED'};if((Get-Item -LiteralPath (Join-Path $data 'pg_wal')).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'V2_WAL_LINK_REJECTED'}}
+ if(($Reuse -or $UpgradeTo0006) -and (Test-Path -LiteralPath (Join-Path $data 'postmaster.pid'))){throw 'V2_ALREADY_RUNNING'}
+ $expectedConfirmation=$(if($Initialize){'INIT FEEDBACK V2'}elseif($Resume){'RESUME FEEDBACK V2'}elseif($UpgradeTo0006){'UPGRADE FEEDBACK V2 TO 0006'}else{'REUSE FEEDBACK V2'})
+ if((Read-Host 'Type INIT FEEDBACK V2, REUSE FEEDBACK V2, RESUME FEEDBACK V2 or UPGRADE FEEDBACK V2 TO 0006 for the selected mode') -cne $expectedConfirmation){throw 'V2_DECLINED'}
  Stage 'authorization_confirmed'
  if($Initialize){
   Stage 'generate_credentials';New-Item -ItemType Directory -Path $base|Out-Null;Set-V2PrivateAcl $base $true
@@ -79,19 +83,26 @@ try{
  Stage 'pg_ctl_dispatched';$startAttempted=$true
  try{Invoke-V2PgCtl 'start'}finally{$result['pidObserved']=Test-Path -LiteralPath (Join-Path $data 'postmaster.pid');Stage 'start_observed'}
  Invoke-V2PgCtl 'status';[void](Get-V2RecoveryIdentity (Get-V2RecoveryProcesses));$started=$true;$result.started=$true;Stage 'postgres_ready_observed'
- Stage 'bootstrap_dispatched';$records=NodePhase 'bootstrap' ([bool]($Initialize -or $Resume))
- if($Initialize -or $Resume){$bound=@($records|Where-Object stage -eq 'bootstrap_verified');if($bound.Count -ne 1 -or $bound[0].clusterId -cnotmatch '^[0-9]+$'){throw 'V2_CLUSTER_BINDING_MISSING'};Stage 'credential_binding_dispatched';$payload.clusterId=$bound[0].clusterId;$payload.status='ready';Write-V2Vault $vault $payload;Stage 'credentials_ready_bound'}
- Stage 'browser_dispatched';$browserRecords=NodePhase 'test' $false
- $paths=@($browserRecords|Where-Object {$_.evidence -match '^\.tmp/china-browser-[a-f0-9-]+\.json$'}|ForEach-Object {$_.evidence})
- if($paths.Count -ne 1){throw 'V2_BROWSER_EVIDENCE_MISSING'}
- $browserFile=Join-Path $root $paths[0]
- if((Get-Item -LiteralPath $browserFile).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'V2_BROWSER_EVIDENCE_LINKED'}
- $browserProof=Get-Content -LiteralPath $browserFile -Raw|ConvertFrom-Json
- if($browserProof.parentRun -cne $run -or $browserProof.passed -ne $true -or $browserProof.probe -ne $false -or $browserProof.businessTestsStarted -ne $true -or $browserProof.retries -ne 0 -or $browserProof.realCloudBaseCalls -ne 0){throw 'V2_BROWSER_EVIDENCE_REJECTED'}
- $result.suitePassed=$true;$result.databaseCleanup=($browserProof.databaseCleanup -eq $true);$result.httpsClosed=($browserProof.listenerClosed -eq $true)
+ if($UpgradeTo0006){
+  Stage 'upgrade_dispatched';$upgradeRecords=NodePhase 'upgrade' $false
+  $upgraded=@($upgradeRecords|Where-Object {$_.stage -ceq 'bootstrap_verified' -and $_.schemaVersion -eq 6})
+  if($upgraded.Count -ne 1){throw 'V2_UPGRADE_VERIFICATION_MISSING'}
+  $result.upgradePassed=$true;Stage 'upgrade_verified'
+ }else{
+  Stage 'bootstrap_dispatched';$records=NodePhase 'bootstrap' ([bool]($Initialize -or $Resume))
+  if($Initialize -or $Resume){$bound=@($records|Where-Object stage -eq 'bootstrap_verified');if($bound.Count -ne 1 -or $bound[0].clusterId -cnotmatch '^[0-9]+$'){throw 'V2_CLUSTER_BINDING_MISSING'};Stage 'credential_binding_dispatched';$payload.clusterId=$bound[0].clusterId;$payload.status='ready';Write-V2Vault $vault $payload;Stage 'credentials_ready_bound'}
+  Stage 'browser_dispatched';$browserRecords=NodePhase 'test' $false
+  $paths=@($browserRecords|Where-Object {$_.evidence -match '^\.tmp/china-browser-[a-f0-9-]+\.json$'}|ForEach-Object {$_.evidence})
+  if($paths.Count -ne 1){throw 'V2_BROWSER_EVIDENCE_MISSING'}
+  $browserFile=Join-Path $root $paths[0]
+  if((Get-Item -LiteralPath $browserFile).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'V2_BROWSER_EVIDENCE_LINKED'}
+  $browserProof=Get-Content -LiteralPath $browserFile -Raw|ConvertFrom-Json
+  if($browserProof.parentRun -cne $run -or $browserProof.passed -ne $true -or $browserProof.probe -ne $false -or $browserProof.businessTestsStarted -ne $true -or $browserProof.retries -ne 0 -or $browserProof.realCloudBaseCalls -ne 0){throw 'V2_BROWSER_EVIDENCE_REJECTED'}
+  $result.suitePassed=$true;$result.databaseCleanup=($browserProof.databaseCleanup -eq $true);$result.httpsClosed=($browserProof.listenerClosed -eq $true)
+ }
 }catch{
  $result.failure='V2_STOP_REVIEW_EVIDENCE';$result.passed=$false
- $allowed=@('V2_PARENT_LINK_REJECTED','V2_PORT_OCCUPIED','V2_DISK_HEADROOM_REQUIRED','V2_BINARY_VERSION_REJECTED','V2_TARGET_EXISTS_NO_OVERWRITE','V2_REUSE_CLUSTER_REQUIRED','V2_ALREADY_RUNNING','V2_DECLINED','V2_PASSWORD_PIPE_TIMEOUT','V2_INITDB_TIMEOUT','V2_INITDB_FAILED','V2_CLUSTER_BINDING_MISSING','V2_DPAPI_PROTECT_FAILED','V2_DPAPI_UNPROTECT_FAILED','V2_ACL_REJECTED','V2_ACL_OWNER_REJECTED','V2_VAULT_BINDING_REJECTED','V2_VAULT_EXISTS','V2_NATIVE_TIMEOUT','V2_NATIVE_FAILED','V2_NODE_TIMEOUT','V2_NODE_FAILED','V2_DATA_LINK_REJECTED','V2_WAL_LINK_REJECTED','V2_TABLESPACES_REJECTED','V2_CLUSTER_VERSION_REJECTED','V2_CHILD_STOP_UNCONFIRMED','V2_BROWSER_EVIDENCE_MISSING','V2_BROWSER_EVIDENCE_LINKED','V2_BROWSER_EVIDENCE_REJECTED')
+ $allowed=@('V2_PARENT_LINK_REJECTED','V2_PORT_OCCUPIED','V2_DISK_HEADROOM_REQUIRED','V2_BINARY_VERSION_REJECTED','V2_TARGET_EXISTS_NO_OVERWRITE','V2_REUSE_CLUSTER_REQUIRED','V2_ALREADY_RUNNING','V2_DECLINED','V2_PASSWORD_PIPE_TIMEOUT','V2_INITDB_TIMEOUT','V2_INITDB_FAILED','V2_CLUSTER_BINDING_MISSING','V2_DPAPI_PROTECT_FAILED','V2_DPAPI_UNPROTECT_FAILED','V2_ACL_REJECTED','V2_ACL_OWNER_REJECTED','V2_VAULT_BINDING_REJECTED','V2_VAULT_EXISTS','V2_NATIVE_TIMEOUT','V2_NATIVE_FAILED','V2_NODE_TIMEOUT','V2_NODE_FAILED','V2_DATA_LINK_REJECTED','V2_WAL_LINK_REJECTED','V2_TABLESPACES_REJECTED','V2_CLUSTER_VERSION_REJECTED','V2_CHILD_STOP_UNCONFIRMED','V2_BROWSER_EVIDENCE_MISSING','V2_BROWSER_EVIDENCE_LINKED','V2_BROWSER_EVIDENCE_REJECTED','V2_UPGRADE_VERIFICATION_MISSING','V2_EXPORT_REQUIRES_DELETION','V2_UPGRADE_ONLY_NO_BROWSER_FLAGS','V2_ACCOUNT_E2E_REQUIRES_REUSE')
  $allowed+=@('V2_PROCESS_START_FAILED','V2_STDIN_TIMEOUT_OR_FAILURE','V2_PROCESS_EXIT_TIMEOUT','V2_OUTPUT_TIMEOUT_OR_FAILURE','V2_PROCESS_NONZERO','V2_PROCESS_IO_FAILED','V2_PASSWORD_PIPE_WRITE_TIMEOUT_OR_FAILURE')
  $allowed+=@('V2_RESUME_RECEIPT_REJECTED','V2_RESUME_RECEIPT_REQUIRED','V2_RESUME_PREPARED_REQUIRED','V2_OTHER_CONTROLLER_PRESENT')
  $result['errorCategory']=$(if($_.Exception.Message -cin $allowed){$_.Exception.Message}else{'V2_TOOL_EXCEPTION'})
@@ -99,8 +110,8 @@ try{
 finally{
  if($pipe){$pipe.Stream.Dispose()}
  if($startAttempted){try{Stage 'shutdown_dispatched';if(Test-Path -LiteralPath (Join-Path $data 'postmaster.pid')){[void](Get-V2RecoveryIdentity (Get-V2RecoveryProcesses));Invoke-V2PgCtl 'stop'};$result.stopped=(-not(Test-Path -LiteralPath (Join-Path $data 'postmaster.pid')) -and -not @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()|Where-Object Port -eq 55433).Count)}catch{$result.stopped=$false};Stage 'shutdown_observed'}
- $result.passed=Test-V2Acceptance $result.suitePassed $result.databaseCleanup $result.httpsClosed $result.stopped
- if($result.suitePassed -and -not $result.passed){$result.failure='V2_FINAL_CLEANUP_OR_SHUTDOWN_FAILED'}
+ if($UpgradeTo0006){$result.passed=($result.upgradePassed -eq $true -and $result.stopped)}else{$result.passed=Test-V2Acceptance $result.suitePassed $result.databaseCleanup $result.httpsClosed $result.stopped}
+ if(($result.suitePassed -or $result.upgradePassed) -and -not $result.passed){$result.failure='V2_FINAL_CLEANUP_OR_SHUTDOWN_FAILED'}
  $payload=$null
  if($resumeLock){$resumeLock.Dispose()}
  foreach($key in @([Environment]::GetEnvironmentVariables('Process').Keys)){if([string]$key -like 'MINDTRACE_PG*PASSWORD' -or [string]$key -like 'PG*'){[Environment]::SetEnvironmentVariable([string]$key,$null,'Process')}}

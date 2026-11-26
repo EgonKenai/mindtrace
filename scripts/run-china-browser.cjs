@@ -438,6 +438,16 @@ async function main() {
       step,
       assert,
     });
+  if (!evidence.probe && (backend?.deletion || backend?.export))
+    await require("./china-account-browser-scenarios.cjs")({
+      page,
+      context,
+      flow,
+      backend,
+      origin: server.origin,
+      step,
+      assert,
+    });
   await step("no_unhandled_page_errors", async () => {
     assert.equal(pageErrors, 0);
   });

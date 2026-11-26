@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Explicit local read-only tool. */
 const profiles = require("./postgres-test-targets.cjs");
-const { hashes, tables } = require("./postgres-feedback-migration.cjs");
+const { tables } = require("./postgres-feedback-migration.cjs");
+const { allHashes } = require("./postgres-v2-bootstrap.cjs");
 async function inspect(
   createClient,
   secrets,
@@ -100,10 +101,14 @@ async function inspect(
           )
         ).rows.map((r) => ({
           version: r.version,
-          checksumMatches: hashes[r.version - 1]?.[1] === r.checksum,
+          checksumMatches: allHashes[r.version - 1]?.[1] === r.checksum,
         }));
     });
-    for (const table of [...tables, "mindtrace_feedback.entries"]) {
+    for (const table of [
+      ...tables,
+      "mindtrace_feedback.entries",
+      "mindtrace_deletion.tasks",
+    ]) {
       await diagnostic.step("table_count_check", async () => {
         const present = (
           await c.query("SELECT to_regclass($1) IS NOT NULL AS present", [

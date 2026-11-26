@@ -9,6 +9,14 @@ function Assert-V2ModeState([bool]$Initialize,[bool]$Reuse,[bool]$RootExists,[bo
  if($PidPresent){throw 'V2_ALREADY_RUNNING'}
 }
 function Test-V2Acceptance([bool]$SuitePassed,[bool]$DatabaseCleanup,[bool]$HttpsClosed,[bool]$DatabaseStopped){return ($SuitePassed -and $DatabaseCleanup -and $HttpsClosed -and $DatabaseStopped)}
+function Resolve-V2SchemaOptions([bool]$Initialize,[bool]$Reuse,[bool]$Resume,[bool]$UpgradeTo0006,[bool]$IncludeDeletion,[bool]$IncludeExport) {
+ if(([int]$Initialize+[int]$Reuse+[int]$Resume+[int]$UpgradeTo0006) -ne 1){throw 'V2_EXPLICIT_SINGLE_MODE_REQUIRED'}
+ if($IncludeExport -and -not $IncludeDeletion){throw 'V2_EXPORT_REQUIRES_DELETION'}
+ if($UpgradeTo0006 -and ($IncludeDeletion -or $IncludeExport)){throw 'V2_UPGRADE_ONLY_NO_BROWSER_FLAGS'}
+ if(($IncludeDeletion -or $IncludeExport) -and -not $Reuse){throw 'V2_ACCOUNT_E2E_REQUIRES_REUSE'}
+ $targetVersion=$(if($UpgradeTo0006 -or $IncludeDeletion -or $IncludeExport){6}else{4})
+ return [ordered]@{mode=$(if($UpgradeTo0006){'upgrade'}elseif($Initialize){'initialize'}elseif($Resume){'resume'}else{'reuse'});targetVersion=$targetVersion;applyPending=$UpgradeTo0006;includeDeletion=$IncludeDeletion;includeExport=$IncludeExport}
+}
 function Assert-V2ResumeReceipt($Receipt) {
  $p=$Receipt.databaseInspection;$c=$Receipt.childResult
  if($null -eq $p.counts -or $null -eq $p.registrations){throw 'V2_RESUME_RECEIPT_REJECTED'}
