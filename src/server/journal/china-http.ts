@@ -1,7 +1,7 @@
 import "server-only";
 import { chinaStatistics } from "./china-statistics";
 import { z, ZodError } from "zod";
-import { getChinaLocalRuntime } from "@/server/auth/china/local-runtime";
+import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 import {
   cookie,
   sessionCookie,
@@ -170,7 +170,12 @@ export async function handleChinaJournal(
   }
 }
 export async function chinaJournalRoute(request: Request, action: string) {
-  const runtime = getChinaLocalRuntime();
+  let runtime;
+  try {
+    runtime = resolveChinaRuntime();
+  } catch {
+    return json({ error: { code: "UNAVAILABLE" } }, 503);
+  }
   if (!runtime?.journal) return json({ error: { code: "NOT_FOUND" } }, 404);
   const journal = runtime.journal;
   return handleChinaJournal(request, action, {

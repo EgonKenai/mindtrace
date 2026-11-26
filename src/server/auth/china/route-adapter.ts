@@ -2,18 +2,23 @@ import "server-only";
 import { consentSubmissionSchema } from "@/lib/validation/consent";
 import { readChinaAuthJson } from "./body";
 import { cookie, sessionCookie } from "./security";
-import { getChinaLocalRuntime } from "./local-runtime";
+import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 // CSRF is checked by the existing handler before this callback is invoked.
 export async function chinaRoute(
   request: Request,
   action: string,
 ): Promise<Response> {
-  const runtime = getChinaLocalRuntime();
   const fail = (status: number) =>
     Response.json(
       { error: "AUTHENTICATION_UNAVAILABLE" },
       { status, headers: { "Cache-Control": "no-store" } },
     );
+  let runtime;
+  try {
+    runtime = resolveChinaRuntime();
+  } catch {
+    return fail(503);
+  }
   if (!runtime) return fail(404);
   try {
     if (new URL(request.url).origin !== runtime.origin) return fail(400);

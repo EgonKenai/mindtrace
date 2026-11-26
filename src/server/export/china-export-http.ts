@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 
-import { getChinaLocalRuntime } from "@/server/auth/china/local-runtime";
+import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 import {
   ChinaAuthError,
   cookie,
@@ -304,7 +304,12 @@ function parseAuthenticatedAtSeconds(raw: string): number | null {
 export async function chinaAccountExportRoute(
   request: Request,
 ): Promise<Response> {
-  const runtime = getChinaLocalRuntime();
+  let runtime;
+  try {
+    runtime = resolveChinaRuntime();
+  } catch {
+    return jsonErrorResponse("UNAVAILABLE", 503);
+  }
   if (!runtime?.export) {
     return jsonErrorResponse("NOT_FOUND", 404);
   }

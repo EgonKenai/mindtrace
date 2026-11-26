@@ -8,7 +8,7 @@ import {
   setCookie,
   type ChinaRequestSecurity,
 } from "@/server/auth/china/security";
-import { getChinaLocalRuntime } from "@/server/auth/china/local-runtime";
+import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 import {
   userScopeSchema,
   type UserScope,
@@ -319,7 +319,12 @@ export async function chinaAccountDeletionRoute(
   request: Request,
   action: string,
 ): Promise<Response> {
-  const runtime = getChinaLocalRuntime();
+  let runtime;
+  try {
+    runtime = resolveChinaRuntime();
+  } catch {
+    return jsonResponse({ error: { code: "UNAVAILABLE" } }, 503);
+  }
   if (!runtime?.deletion) {
     return jsonResponse({ error: { code: "NOT_FOUND" } }, 404);
   }
