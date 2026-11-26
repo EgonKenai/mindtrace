@@ -273,6 +273,87 @@ describe("real adapter with strictly mock protocol transport", () => {
     expect(result.requestCount).toBe(3);
     expect(transport).toHaveBeenCalledTimes(3);
   });
+  it("emits strictly sanitized user/me verification diagnostics on failure without leaking PII", async () => {
+    const fixture = offlineFixture();
+    const cases = [
+      {
+        payload: {
+          sub: "fictional-test-subject",
+          email: "pii-secret@example.invalid",
+          status: "PENDING",
+          internal_user_type: "generalUser",
+        },
+        expectedCategory: "identity_rejected",
+        expectedDiagnostic: {
+          errorCode: "AUTH_INVALID_PROOF",
+          lastEndpoint: "user_me",
+          profileStatus: "PENDING",
+          profileUserType: "generalUser",
+          profileSubMatchesIntrospect: true,
+        },
+      },
+      {
+        payload: {
+          sub: "fictional-test-subject",
+          email: "pii-secret@example.invalid",
+          status: "UNEXPECTED_STATUS",
+          internal_user_type: null,
+        },
+        expectedCategory: "provider_unavailable",
+        expectedDiagnostic: {
+          errorCode: "AUTH_PROVIDER_UNAVAILABLE",
+          lastEndpoint: "user_me",
+          profileStatus: "other_string",
+          profileUserType: "null",
+          profileSubMatchesIntrospect: true,
+          profileSchemaIssues: ["status", "internal_user_type"],
+        },
+      },
+      {
+        payload: {
+          sub: "fictional-test-subject",
+          email: "pii-secret@example.invalid",
+          status: "ACTIVE",
+          internal_user_type: "custom_secret_type",
+        },
+        expectedCategory: "identity_rejected",
+        expectedDiagnostic: {
+          errorCode: "AUTH_INVALID_PROOF",
+          lastEndpoint: "user_me",
+          profileStatus: "ACTIVE",
+          profileUserType: "other_string",
+          profileSubMatchesIntrospect: true,
+        },
+      },
+    ] as const;
+
+    for (const item of cases) {
+      const logs: ProtocolEvent[] = [];
+      const transport = vi.fn(
+        async (request: Parameters<typeof fixture.transport>[0]) => {
+          if (new URL(request.url).pathname.endsWith("/me")) {
+            return Response.json(item.payload);
+          }
+          return fixture.transport(request);
+        },
+      );
+      const result = await runProtocol({
+        ...fixture,
+        operation: "login",
+        transport,
+        emit: (e) => logs.push(e),
+      });
+      expect(result.passed).toBe(false);
+      expect(result.errorCategory).toBe(item.expectedCategory);
+      const last = logs.at(-1);
+      expect(last?.stage).toBe("result");
+      expect(last?.diagnostic).toEqual(item.expectedDiagnostic);
+      const formatted = formatEvent(last!);
+      expect(formatted).not.toMatch(
+        /fictional-test-subject|pii-secret|custom_secret_type|fictional-access|fictional-proof/,
+      );
+    }
+  });
 });
 
 describe("budget and diagnostic output boundary", () => {

@@ -115,6 +115,63 @@ export function liveConfiguration(
   };
 }
 
+const authErrorCodeSchema = z.enum([
+  "AUTH_CONFIGURATION_INVALID",
+  "AUTH_INVALID_PROOF",
+  "AUTH_EXPIRED",
+  "AUTH_REVOKED",
+  "AUTH_IDENTITY_MISMATCH",
+  "AUTH_RATE_LIMITED",
+  "AUTH_TIMEOUT",
+  "AUTH_PROVIDER_UNAVAILABLE",
+]);
+const endpointSchema = z.enum([
+  "verification",
+  "verification_verify",
+  "signup",
+  "signin",
+  "token_introspect",
+  "user_me",
+]);
+const profileStatusDiagnosticSchema = z.enum([
+  "DEFAULT",
+  "ACTIVE",
+  "PENDING",
+  "BLOCKED",
+  "missing",
+  "null",
+  "non_string",
+  "other_string",
+]);
+const profileUserTypeDiagnosticSchema = z.enum([
+  "generalUser",
+  "normal",
+  "empty",
+  "missing",
+  "null",
+  "non_string",
+  "other_string",
+]);
+const schemaIssuePathSchema = z.enum([
+  "root",
+  "sub",
+  "status",
+  "internal_user_type",
+  "error_field_present",
+  "non_json_or_too_large",
+]);
+const diagnosticSchema = z
+  .object({
+    errorCode: authErrorCodeSchema.nullable(),
+    lastEndpoint: endpointSchema.nullable(),
+    profileStatus: profileStatusDiagnosticSchema.optional(),
+    profileUserType: profileUserTypeDiagnosticSchema.optional(),
+    profileSubMatchesIntrospect: z.boolean().optional(),
+    profileSchemaIssues: z.array(schemaIssuePathSchema).max(6).optional(),
+  })
+  .strict();
+export type ProtocolDiagnostic = z.infer<typeof diagnosticSchema>;
+
 const eventSchema = z.object({
   stage: z.enum(["request", "result"]),
   operation: operationSchema,
@@ -124,6 +181,7 @@ const eventSchema = z.object({
   httpStatus: z.number().int().min(100).max(599).nullable(),
   elapsedMs: z.number().int().min(0),
   errorCategory: failureSchema.nullable(),
+  diagnostic: diagnosticSchema.optional(),
 });
 export type ProtocolEvent = z.infer<typeof eventSchema>;
 export function formatEvent(value: ProtocolEvent): string {
@@ -141,6 +199,73 @@ const methods = new Map([
   ["/auth/v1/token/introspect", "GET"],
   ["/auth/v1/user/me", "GET"],
 ]);
+const endpointNames = new Map<string, z.infer<typeof endpointSchema>>([
+  ["/auth/v1/verification", "verification"],
+  ["/auth/v1/verification/verify", "verification_verify"],
+  ["/auth/v1/signup", "signup"],
+  ["/auth/v1/signin", "signin"],
+  ["/auth/v1/token/introspect", "token_introspect"],
+  ["/auth/v1/user/me", "user_me"],
+]);
+
+function classifyProfileStatus(
+  raw: Record<string, unknown>,
+): z.infer<typeof profileStatusDiagnosticSchema> {
+  if (!("status" in raw) || raw.status === undefined) return "missing";
+  if (raw.status === null) return "null";
+  if (typeof raw.status !== "string") return "non_string";
+  if (
+    raw.status === "DEFAULT" ||
+    raw.status === "ACTIVE" ||
+    raw.status === "PENDING" ||
+    raw.status === "BLOCKED"
+  )
+    return raw.status;
+  return "other_string";
+}
+
+function classifyProfileUserType(
+  raw: Record<string, unknown>,
+): z.infer<typeof profileUserTypeDiagnosticSchema> {
+  if (!("internal_user_type" in raw) || raw.internal_user_type === undefined)
+    return "missing";
+  if (raw.internal_user_type === null) return "null";
+  if (typeof raw.internal_user_type !== "string") return "non_string";
+  if (raw.internal_user_type === "") return "empty";
+  if (
+    raw.internal_user_type === "generalUser" ||
+    raw.internal_user_type === "normal"
+  )
+    return raw.internal_user_type;
+  return "other_string";
+}
+
+async function readBoundedCloneJson(response: Response): Promise<unknown> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType) || !response.body) {
+    return null;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 32768) return null;
+      chunks.push(value);
+    }
+    return JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
+    ) as unknown;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export function budgetTransport(
   config: CloudBaseAuthConfig,
   transport: CloudBaseHttpTransport,
@@ -151,6 +276,9 @@ export function budgetTransport(
   let requests = 0,
     sends = 0,
     stopped = false;
+  let lastEndpoint: z.infer<typeof endpointSchema> | null = null;
+  let introspectSubHashPromise: Promise<string | null> | null = null;
+  let userMeClone: Response | null = null;
   const expected = [
     "/auth/v1/verification",
     "/auth/v1/verification/verify",
@@ -181,6 +309,7 @@ export function budgetTransport(
       throw new ProtocolError("budget_exceeded");
     }
     requests++;
+    lastEndpoint = endpointNames.get(url.pathname) ?? null;
     const started = now();
     let status: number | null = null;
     let errorCategory: Failure | null = null;
@@ -198,6 +327,23 @@ export function budgetTransport(
         stopped = true;
         errorCategory =
           response.status === 429 ? "rate_limited" : "provider_rejected";
+      } else if (typeof response.clone === "function") {
+        if (url.pathname === "/auth/v1/token/introspect") {
+          const cloned = response.clone();
+          introspectSubHashPromise = readBoundedCloneJson(cloned)
+            .then((parsed) =>
+              typeof parsed === "object" &&
+              parsed !== null &&
+              "sub" in parsed &&
+              typeof parsed.sub === "string" &&
+              parsed.sub.length > 0
+                ? createHash("sha256").update(parsed.sub).digest("hex")
+                : null,
+            )
+            .catch(() => null);
+        } else if (url.pathname === "/auth/v1/user/me") {
+          userMeClone = response.clone();
+        }
       }
       return response;
     } catch (error) {
@@ -217,9 +363,75 @@ export function budgetTransport(
       });
     }
   };
+  const inspectFailure = async (
+    error: unknown,
+  ): Promise<ProtocolDiagnostic> => {
+    const rawCode =
+      error instanceof ProtocolError ? null : sanitizeAuthError(error).code;
+    const parsedCode = rawCode ? authErrorCodeSchema.safeParse(rawCode) : null;
+    const errorCode = parsedCode?.success ? parsedCode.data : null;
+    if (lastEndpoint !== "user_me" || !userMeClone) {
+      return { errorCode, lastEndpoint };
+    }
+    const parsed = await readBoundedCloneJson(userMeClone);
+    userMeClone = null;
+    if (parsed === null) {
+      return {
+        errorCode,
+        lastEndpoint,
+        profileSchemaIssues: ["non_json_or_too_large"],
+      };
+    }
+    if (typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {
+        errorCode,
+        lastEndpoint,
+        profileSchemaIssues: ["root"],
+      };
+    }
+    const record = parsed as Record<string, unknown>;
+    const issues: z.infer<typeof schemaIssuePathSchema>[] = [];
+    if ("error" in record) issues.push("error_field_present");
+    if (
+      typeof record.sub !== "string" ||
+      record.sub.length === 0 ||
+      record.sub.length > 512 ||
+      !/^\S+$/.test(record.sub)
+    )
+      issues.push("sub");
+    const profileStatus = classifyProfileStatus(record);
+    if (
+      profileStatus !== "DEFAULT" &&
+      profileStatus !== "ACTIVE" &&
+      profileStatus !== "PENDING" &&
+      profileStatus !== "BLOCKED"
+    )
+      issues.push("status");
+    const profileUserType = classifyProfileUserType(record);
+    if (profileUserType === "null" || profileUserType === "non_string")
+      issues.push("internal_user_type");
+    const introspectSubHash = introspectSubHashPromise
+      ? await introspectSubHashPromise
+      : null;
+    const profileSubHash =
+      typeof record.sub === "string" && record.sub.length > 0
+        ? createHash("sha256").update(record.sub).digest("hex")
+        : null;
+    return {
+      errorCode,
+      lastEndpoint,
+      profileStatus,
+      profileUserType,
+      ...(introspectSubHash !== null && profileSubHash !== null
+        ? { profileSubMatchesIntrospect: introspectSubHash === profileSubHash }
+        : {}),
+      ...(issues.length > 0 ? { profileSchemaIssues: issues } : {}),
+    };
+  };
   return {
     transport: wrapped,
     counts: () => ({ requestCount: requests, emailSendCount: sends }),
+    inspectFailure,
   };
 }
 
@@ -251,6 +463,7 @@ export async function runProtocol(options: {
     options.emit,
   );
   let failure: Failure | null = null;
+  let diagnostic: ProtocolDiagnostic | undefined;
   const abortable = async <T>(task: Promise<T>): Promise<T> => {
     if (controller.signal.aborted) throw new ProtocolError("timeout");
     let abort: (() => void) | undefined;
@@ -309,6 +522,7 @@ export async function runProtocol(options: {
       throw new ProtocolError("identity_rejected");
   } catch (error) {
     failure = controller.signal.aborted ? "timeout" : category(error);
+    diagnostic = await budget.inspectFailure(error).catch(() => undefined);
   } finally {
     clearTimeout(timer);
     controller.abort();
@@ -321,6 +535,7 @@ export async function runProtocol(options: {
     httpStatus: null,
     elapsedMs: Date.now() - started,
     errorCategory: failure,
+    ...(diagnostic ? { diagnostic } : {}),
   });
   return {
     passed: failure === null,

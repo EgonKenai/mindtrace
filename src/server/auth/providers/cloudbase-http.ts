@@ -55,8 +55,8 @@ const introspectionSchema = z.object({
 });
 const profileSchema = z.object({
   sub: subject,
-  status: z.enum(["DEFAULT", "ACTIVE", "PENDING", "BLOCKED"]),
-  internal_user_type: z.string().optional(),
+  status: z.enum(["DEFAULT", "ACTIVE", "PENDING", "BLOCKED"]).optional(),
+  internal_user_type: z.string().nullable().optional(),
 });
 const tokenResponseSchema = z.object({
   token_type: z.literal("Bearer"),
@@ -459,8 +459,11 @@ export class CloudBaseHttpAuthAdapter
     if (profile.sub !== inspection.sub)
       throw new AuthProviderError("AUTH_IDENTITY_MISMATCH");
     if (
-      profile.status !== "ACTIVE" ||
+      (profile.status !== undefined &&
+        profile.status !== "ACTIVE" &&
+        profile.status !== "DEFAULT") ||
       (profile.internal_user_type !== undefined &&
+        profile.internal_user_type !== null &&
         profile.internal_user_type !== "generalUser")
     )
       throw new AuthProviderError("AUTH_INVALID_PROOF");

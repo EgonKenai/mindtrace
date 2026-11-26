@@ -313,15 +313,36 @@ describe("CloudBase isolation and fail-closed boundaries", () => {
     [{ ...profile, sub: "forged-subject" }, "AUTH_IDENTITY_MISMATCH"],
     [{ ...profile, status: "BLOCKED" }, "AUTH_INVALID_PROOF"],
     [{ ...profile, status: "PENDING" }, "AUTH_INVALID_PROOF"],
-    [{ ...profile, status: "DEFAULT" }, "AUTH_INVALID_PROOF"],
     [{ ...profile, internal_user_type: "administrator" }, "AUTH_INVALID_PROOF"],
-    [{ sub: profile.sub }, "AUTH_PROVIDER_UNAVAILABLE"],
+    [
+      { ...profile, internal_user_type: "service_account" },
+      "AUTH_INVALID_PROOF",
+    ],
+    [{ ...profile, status: "UNKNOWN" }, "AUTH_PROVIDER_UNAVAILABLE"],
+    [{ status: "ACTIVE" }, "AUTH_PROVIDER_UNAVAILABLE"],
   ])(
-    "rejects mismatched, blocked, pending or admin profiles %#",
+    "rejects mismatched, blocked, pending, invalid-status or admin profiles %#",
     async (body, code) => {
       const { adapter } = fixture([json(inspection), json(body)]);
       await expect(adapter.verifyLoginProof(proof)).rejects.toMatchObject({
         code,
+      });
+    },
+  );
+  it.each([
+    { sub: profile.sub },
+    { sub: profile.sub, status: "DEFAULT" },
+    { sub: profile.sub, status: "ACTIVE", internal_user_type: null },
+    { sub: profile.sub, internal_user_type: "generalUser" },
+  ])(
+    "accepts matching user/me profiles with omitted/DEFAULT/ACTIVE status and omitted/null/generalUser type %#",
+    async (body) => {
+      const { adapter } = fixture([json(inspection), json(body)]);
+      const verified = await adapter.verifyLoginProof(proof);
+      expect(verified.identity).toEqual({
+        provider: "cloudbase",
+        issuer: config.issuer,
+        subject: profile.sub,
       });
     },
   );

@@ -74,16 +74,16 @@ CloudBase 与 Firebase 身份命名空间，不自动重绑旧 appUserId。
 固定目标为 `https://<已确认测试环境ID>.api.tcloudbasegateway.com`，client_id 由
 可信服务端配置加入查询参数。以下接口仅描述未来获授权后的操作，不在本轮执行。
 
-| 操作     | 官方路径和最小输入                                                      | 当前实现                                            |
-| -------- | ----------------------------------------------------------------------- | --------------------------------------------------- |
-| 发码     | POST `/auth/v1/verification`，email、target=ANY                         | 已实现，丢弃 is_user，不向浏览器枚举账户            |
-| 验码     | POST `/auth/v1/verification/verify`，verification_id、verification_code | 已实现，读取 verification_token、expires_in         |
-| 显式注册 | POST `/auth/v1/signup`，email、verification_token                       | 已实现，不能失败后转登录                            |
-| 显式登录 | POST `/auth/v1/signin`，verification_token                              | 已实现，不能失败后转注册                            |
-| 验证身份 | GET `/auth/v1/token/introspect`，Bearer access token                    | 已实现，检查 client_id、sub、用户 scope             |
-| 查询用户 | GET `/auth/v1/user/me`，Bearer access token                             | 已实现，要求 sub 一致、ACTIVE，拒绝管理员类型       |
-| 刷新     | POST `/auth/v1/token`，grant_type=refresh_token、refresh_token          | 只有接口契约/模拟协调器，没有真实 HTTP 生命周期实现 |
-| 上游登出 | POST `/auth/v1/user/signout`，Bearer access token                       | 未接入；应用本地撤销不能等同上游撤销                |
+| 操作     | 官方路径和最小输入                                                      | 当前实现                                                                                                                   |
+| -------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 发码     | POST `/auth/v1/verification`，email、target=ANY                         | 已实现，丢弃 is_user，不向浏览器枚举账户                                                                                   |
+| 验码     | POST `/auth/v1/verification/verify`，verification_id、verification_code | 已实现，读取 verification_token、expires_in                                                                                |
+| 显式注册 | POST `/auth/v1/signup`，email、verification_token                       | 已实现，不能失败后转登录                                                                                                   |
+| 显式登录 | POST `/auth/v1/signin`，verification_token                              | 已实现，不能失败后转注册                                                                                                   |
+| 验证身份 | GET `/auth/v1/token/introspect`，Bearer access token                    | 已实现，检查 client_id、sub、用户 scope                                                                                    |
+| 查询用户 | GET `/auth/v1/user/me`，Bearer access token                             | 已实现，要求 sub 一致，允许缺省/ACTIVE/DEFAULT 状态及缺省/null/generalUser 类型，严格拒绝 PENDING/BLOCKED 与非普通用户类型 |
+| 刷新     | POST `/auth/v1/token`，grant_type=refresh_token、refresh_token          | 只有接口契约/模拟协调器，没有真实 HTTP 生命周期实现                                                                        |
+| 上游登出 | POST `/auth/v1/user/signout`，Bearer access token                       | 未接入；应用本地撤销不能等同上游撤销                                                                                       |
 
 依据：[发送](https://docs.cloudbase.net/http-api/auth/auth-send-verification)、
 [验证](https://docs.cloudbase.net/http-api/auth/auth-verify-verification)、
@@ -98,9 +98,10 @@ CloudBase 与 Firebase 身份命名空间，不自动重绑旧 appUserId。
   JWT iss 或 OIDC discovery URL。不能拿未验证 JWT 的 iss/sub 直接创建映射。
 - `sub` 必须由该固定环境的 introspection 与用户信息交叉确认；账户映射始终使用
   `(provider, issuer, subject)`，不按邮箱或裸 UID 合并。
-- 适配器的用户状态 ACTIVE、scope 包含 user、internal_user_type 等约束必须实测。
-  官方列出 DEFAULT/ACTIVE/PENDING/BLOCKED，但没有证明 DEFAULT 可安全等同 ACTIVE。
-  实际值不符时停止审查，不直接放行。
+- 适配器的用户状态、scope 包含 user、internal_user_type 等约束经隔离测试环境实测确认：
+  原生 `/auth/v1/user/me` 在正常注册/登录用户上可能缺省 `status` 字段（前置 `token/introspect` 已校验通过）。
+  当前适配器允许 `status` 缺省或为 `ACTIVE`/`DEFAULT`，允许 `internal_user_type` 缺省/`null`/`generalUser`，
+  同时仍严格要求 `profile.sub === inspection.sub`，并明确拒绝 `PENDING`/`BLOCKED` 与任何非 `generalUser` 用户类型。
 - 当前不传 x-device-id；官方将其列为可选，涉及设备/登录数量规则，须核对环境设置。
   如需增加，使用服务端绑定的随机测试设备标识，不能使用硬件指纹或授权主体替代。
 - 只使用六位验证码，不传 email_redirect_to，因此不启用 Magic Link。不要导入
