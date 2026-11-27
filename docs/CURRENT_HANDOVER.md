@@ -2,37 +2,36 @@
 
 ## 1. 当前进度
 
-- **P1 基线、P2-A、P2-B（均已正式闭环）**：固定 V2 集群 `55433` 已通过 `0001–0008` 实库验收并干净停库（P2-B 证据：`.tmp/postgres-v2-e815af3245c843a08285745fce91456a/result.json` 与 `.tmp/postgres-v2-0a0463526c154a46bfa3f9ab29dd7b75/result.json`）。
-- **P2-C（30 天深度报告与权益/计费接口）所有纯离线绿灯区步骤均已完成**：
-  - **Step 1 / 2 / 3A / 3B-1 / 3B-2 / 4A**：领域契约、`0009` SQL、PostgreSQL 仓储与 `TestBillingProvider`、30 天统计聚合、幂等服务、HTTP 适配器、账户导出覆盖、运行时接线与 V2 `0009` 升级/核验脚本及离线单测全部完成。
-  - **Step 4B（纯离线绿灯区）已完成**：新增中国大陆版 `/cn/reports/30-day`（路由 `/cn/auth/reports/30-day`）最小中文 UI、导航入口、中文本地化消息与离线单测。
-  - **待推进（进入红灯区，须严格单步授权）**：Step 5A（红灯区：授权执行 `-UpgradeTo0009`）→ Step 5B（红灯区：单独授权执行 `-Verify0009`）。
+- **P1 基线、P2-A、P2-B、P2-C（均已正式闭环）**：固定 V2 集群 `55433` 已完成 `0001–0009` 实库升级与 `-Verify0009` 全部 6 角色/RLS/导出/级联删除核验并干净停库。
+- **P2-D（中国大陆版免登录公开安全/隐私/危机资源页及 360/768/1280px 键盘无障碍回归）纯离线绿灯区代码与用例全部完成**：
+  - **Step 1（已完成）**：落地独立免登录公开页 `/cn/safety` 与 `/cn/privacy`、简体中文文案、响应式与键盘无障碍样式及离线单测。
+  - **Step 2（本步完成）**：中国大陆版内部导航与 30 天报告页安全/隐私入口已统一指向 `/cn/safety` 与 `/cn/privacy`（移除跨版 `/zh-CN/safety`），并补齐 360/768/1280px 键盘无障碍 Playwright 回归用例 `tests/e2e/cn-public-pages.spec.ts`。
+  - **待核验**：本机运行 Playwright 浏览器回归 `tests/e2e/cn-public-pages.spec.ts`（无需登录、数据库、Firebase Emulator 或 PostHog）以正式关闭 P2-D 浏览器验收项。
 
-## 2. 本步改动（本轮 5 个代码/测试文件 + 交接文档，共 6 个，纯离线绿灯区）
+## 2. 本步改动（本轮 4 个代码/测试文件 + 交接文档，共 5 个，纯离线绿灯区）
 
-- `src/i18n/messages/cn-monthly-report.ts`（新增）：集中存放 30 天深度报告简体中文文案、非医疗边界与非危机声明及错误映射。
-- `src/features/china-journal/monthly-report-panel.tsx`（新增）：客户端组件 `ChinaMonthlyReportPanel` 与纯展示组件 `ChinaMonthlyReportView`，仅调用 `/api/cn/reports/30-day` GET/POST（带 CSRF），覆盖功能关闭、无权益、未 AI 同意、`< 14` 天数据不足、安全降级、报告章节与日常个人应对卡片，纯文本渲染且常驻免费安全资源链接。
-- `src/app/cn/auth/reports/30-day/page.tsx`（新增）：复用 `resolveChinaRuntime()?.monthlyReports` 与 `chinaPageAccess("overview", cookie)` 鉴权准入。
-- `src/app/cn/auth/layout.tsx`（修改）：在 `runtime.monthlyReports` 启用时增加「30 天深度报告」导航链接。
-- `tests/unit/p2c-monthly-report-ui.test.ts`（新增）：4 条离线单测覆盖错误映射、CSRF POST、功能/权益/AI 同意门禁、数据不足、完整报告与非因果/非危机/非医疗文案，以及零 Firebase/Firestore/`dangerouslySetInnerHTML` 静态隔离断言。
-- `docs/CURRENT_HANDOVER.md`（更新）：记录 Step 4B 闭环并切换断点至红灯区 Step 5A。
+- `src/app/cn/auth/layout.tsx`（修改）：在中国大陆版顶部导航常驻增加 `/cn/safety`（「安全与危机资源」）与 `/cn/privacy`（「隐私与产品边界」）入口（登录与未登录态均可见）。
+- `src/features/china-journal/monthly-report-panel.tsx`（修改）：将安全资源链接从国际版 `/zh-CN/safety` 切换为中国大陆版 `/cn/safety`。
+- `tests/unit/p2c-monthly-report-ui.test.ts`（修改）：更新断言验证指向 `/cn/safety` 且不含 `/zh-CN/` 跨版链接，并补充 `src/app/cn/auth/layout.tsx` 常驻 `/cn/safety` 与 `/cn/privacy` 入口静态守卫。
+- `tests/e2e/cn-public-pages.spec.ts`（新增）：Playwright 360/768/1280px 键盘无障碍与免登录回归用例，覆盖零横向溢出、44px 触控/焦点高度、Tab 跳至正文与焦点轮廓、跨页键盘导航、零未核验热线号码及零 PostHog/API 请求。
+- `docs/CURRENT_HANDOVER.md`（更新）：记录 P2-D Step 2 完成状态与本机浏览器回归核验指令。
 
 ## 3. 验证状态（严格分层）
 
-- **已通过（真实 V2 集群，历史证据）**：`0001–0008` 与 `-Verify0008`（schema 8，已干净停库）。
-- **已通过（纯离线，本步）**：`prettier --check`、`eslint --max-warnings=0`、`tsc --noEmit` 全部通过；P2-C 离线单测 8 文件 **31/31 通过**：`p2c-monthly-report-ui.test.ts`（4/4）、`p2c-runtime-wiring.test.ts`（4/4）、`p2c-monthly-report-http.test.ts`（4/4）、`p2c-monthly-report-service.test.ts`（5/5）、`p2c-reports-billing-repository.test.ts`（2/2）、`p2c-monthly-report-stats.test.ts`（3/3）、`p2c-reports-billing-contracts.test.ts`（5/5）、`postgres-v2-0009-prep.test.ts`（4/4）。
-- **未执行**：真实 V2 集群 `-UpgradeTo0009` 与 `-Verify0009`、全量 `npm test`、真实 Qwen API、Chromium E2E、生产部署。
+- **已通过（真实 V2 集群，历史实库证据）**：`-UpgradeTo0009`（`.tmp/postgres-v2-db8b92084d444b88bce4fc49300a9050/result.json`）与 `-Verify0009`（`.tmp/postgres-v2-e0cdf87e6c6e406eb4c931b309869547/result.json`），均 `passed: true`、`stopped: true`。
+- **已通过（纯离线，本步）**：`prettier --check`、`eslint --max-warnings=0`、`tsc --noEmit` 全部通过；离线单测 `p2d-cn-public-pages.test.ts`、`p2c-monthly-report-ui.test.ts`、`china-isolated-routes.test.ts`、`p2b-china-ui.test.ts` 全部通过。
+- **未执行**：真实浏览器 Playwright 执行 `tests/e2e/cn-public-pages.spec.ts`、全量 `npm test`、真实 Qwen API、CloudBase 非生产删除实测（P1-C Step 6B）、生产部署。
 
 ## 4. 证据与阻断
 
-- P2-B 关闭证据（只读保留）：`.tmp/postgres-v2-e815af3245c843a08285745fce91456a/result.json`、`.tmp/postgres-v2-0a0463526c154a46bfa3f9ab29dd7b75/result.json`。
-- `0001–0008` SQL 零改动；PostHog 保持 `POSTHOG_ENABLED=false`、`POSTHOG_PROJECT_KEY` 为空。
-- **红灯区阻断（需用户显式授权）**：下一步将操作真实固定 V2 集群 `55433`，未获用户按 `开发规范.md` 第 5.3 节明确授权前禁止执行。
+- P2-C 闭环证据（只读保留）：`.tmp/postgres-v2-db8b92084d444b88bce4fc49300a9050/result.json`、`.tmp/postgres-v2-e0cdf87e6c6e406eb4c931b309869547/result.json`。
+- `0001–0009` SQL 零改动；PostHog 保持 `POSTHOG_ENABLED=false`、`POSTHOG_PROJECT_KEY` 为空；未引入任何未核验危机热线电话。
+- **沙箱边界说明**：Windows 沙箱内本地 Next 服务与 Chromium 浏览器 E2E 需在本机 PowerShell（或经用户明确放行非沙箱执行）运行以完成 P2-D 真实浏览器回归闭环。
 
 ## 5. 下一步执行指令（自包含）
 
-- **唯一目标**：完成 **P2-C Step 5A（红灯区，单步）** — 先按 `开发规范.md` 第 5.3 节向用户说明操作对象、具体影响、是否修改数据、回滚/中断风险与预计费用并请求明确授权；获得授权后再在固定 V2 集群 `127.0.0.1:55433`（`mindtrace_cn_feedback_test`）执行 `scripts/run-postgres-feedback-v2.ps1 -AuthorizeLocalFeedbackV2 -UpgradeTo0009`（交互确认短语 `UPGRADE FEEDBACK V2 TO 0009`），将 schema 从 8 升级至 9 并确认干净停库。
-- **所属区域**：**红灯区（真实本地测试数据库迁移）** — 执行完毕后必须立即暂停并更新交接，**禁止**顺延执行 `-Verify0009`。
-- **涉及文件路径**：执行 `scripts/run-postgres-feedback-v2.ps1`（只读引用 `db/postgres/migrations/0009_reports_entitlements_feature_flags.up.sql`）；记录新生成的 `.tmp/postgres-v2-<run>/result.json` 证据路径至 `docs/CURRENT_HANDOVER.md`。
-- **禁止事项**：未获明确授权严禁启动集群或执行迁移；严禁修改 `0001–0008` SQL、执行 down migration、读取/打印 DPAPI 明文或密码、覆盖 `.tmp/` 历史证据；若迁移提交结果未知立即停止，严禁自动重试。
-- **完成标准**：新证据 `result.json` 显示 `passed: true`、`upgradePassed: true`、`targetVersion: 9`、`stopped: true`，更新 `docs/CURRENT_HANDOVER.md`（切换至 Step 5B `-Verify0009`）并立即暂停。
+- **唯一目标**：在本机运行 **P2-D 真实浏览器 360/768/1280px 键盘无障碍回归** — 仅针对免登录静态公开页 `/cn/safety` 与 `/cn/privacy` 启动本地 Next 服务（无需 PostgreSQL、无需 Firebase Emulator、保持 `POSTHOG_ENABLED=false`），运行 `npx playwright test tests/e2e/cn-public-pages.spec.ts`，验证通过后正式关闭 P2-D（完成全部 P2 阶段）。
+- **所属区域**：**绿灯区（离线本地浏览器回归，不连数据库/云端/凭据）** — 注意若在沙箱内因 Chromium/本地端口受限，请直接交由用户在本机 PowerShell 运行并汇报结果，禁止为绕过阻塞降低安全限制。
+- **涉及文件路径**：只读执行 `tests/e2e/cn-public-pages.spec.ts`（关联 `src/app/cn/safety/page.tsx`、`src/app/cn/privacy/page.tsx`、`src/app/globals.css`）；通过后仅更新 `docs/CURRENT_HANDOVER.md`。
+- **禁止事项**：严禁启动或修改固定 V2 集群 `55433`；严禁读取/解密凭据、调用真实 Qwen/CloudBase/Firebase 或启用 PostHog；严禁修改 `0001–0009` SQL。
+- **完成标准**：`npx playwright test tests/e2e/cn-public-pages.spec.ts` 全部通过（零 console/page error、零 PostHog/API 请求、360/768/1280px 零横向溢出、键盘 Tab/Enter 与跳至正文通过），更新 `docs/CURRENT_HANDOVER.md` 标记 P2 全部闭环并暂停。

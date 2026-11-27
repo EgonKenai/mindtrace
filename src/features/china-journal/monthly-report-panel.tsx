@@ -207,7 +207,7 @@ export function ChinaMonthlyReportView({
       <aside role="note" className="safety-banner">
         <p>{t.safetyDisclaimer}</p>
         <p>
-          <Link href="/zh-CN/safety">{t.safetyResourcesLink}</Link>
+          <Link href="/cn/safety">{t.safetyResourcesLink}</Link>
           {" · "}
           <Link href="/cn/auth/overview">{t.overviewLink}</Link>
           {" · "}

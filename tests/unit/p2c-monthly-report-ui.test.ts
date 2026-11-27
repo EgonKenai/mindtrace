@@ -159,7 +159,8 @@ describe("P2-C China 30-day monthly report UI & client helpers (offline)", () =>
       }),
     );
     expect(disabledHtml).toContain(t.statusBanners.featureDisabled);
-    expect(disabledHtml).toContain("/zh-CN/safety");
+    expect(disabledHtml).toContain("/cn/safety");
+    expect(disabledHtml).not.toContain("/zh-CN/safety");
     expect(disabledHtml).not.toContain(t.generateButton);
 
     const noEntitlementHtml = renderToStaticMarkup(
@@ -181,7 +182,8 @@ describe("P2-C China 30-day monthly report UI & client helpers (offline)", () =>
       }),
     );
     expect(noEntitlementHtml).toContain(t.statusBanners.entitlementRequired);
-    expect(noEntitlementHtml).toContain("/zh-CN/safety");
+    expect(noEntitlementHtml).toContain("/cn/safety");
+    expect(noEntitlementHtml).not.toContain("/zh-CN/safety");
     expect(noEntitlementHtml).not.toContain(t.generateButton);
 
     const noAiConsentHtml = renderToStaticMarkup(
@@ -290,7 +292,7 @@ describe("P2-C China 30-day monthly report UI & client helpers (offline)", () =>
     expect(html).toContain("不替代危机干预计划");
     expect(html).toContain("不构成任何医疗诊断");
 
-    // Static isolation guard: no Firebase/Firestore or dangerouslySetInnerHTML.
+    // Static isolation guard: no Firebase/Firestore or dangerouslySetInnerHTML, and CN links stay within /cn/*.
     for (const relPath of [
       "src/app/cn/auth/reports/30-day/page.tsx",
       "src/features/china-journal/monthly-report-panel.tsx",
@@ -298,6 +300,14 @@ describe("P2-C China 30-day monthly report UI & client helpers (offline)", () =>
     ]) {
       const source = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
       expect(source).not.toMatch(/firebase|firestore|dangerouslySetInnerHTML/i);
+      expect(source).not.toContain("/zh-CN/");
     }
+
+    const cnLayoutSource = fs.readFileSync(
+      path.join(process.cwd(), "src/app/cn/auth/layout.tsx"),
+      "utf8",
+    );
+    expect(cnLayoutSource).toContain('href="/cn/safety"');
+    expect(cnLayoutSource).toContain('href="/cn/privacy"');
   });
 });

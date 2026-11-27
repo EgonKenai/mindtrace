@@ -6,6 +6,7 @@ import { cnAuth as t } from "@/i18n/messages/cn-auth";
 import { cnJournal as j } from "@/i18n/messages/cn-journal";
 import { cnLongTermPlans as p } from "@/i18n/messages/cn-long-term-plans";
 import { cnMonthlyReport as r } from "@/i18n/messages/cn-monthly-report";
+import { cnPublicPages as pub } from "@/i18n/messages/cn-public-pages";
 import { cookies } from "next/headers";
 import { sessionCookie } from "@/server/auth/china/security";
 export const dynamic = "force-dynamic";
@@ -72,6 +73,10 @@ export default async function ChinaLayout({
               <Link href="/cn/auth/register">{t.register}</Link>
             </>
           )}
+          {" · "}
+          <Link href="/cn/safety">{pub.nav.safety}</Link>
+          {" · "}
+          <Link href="/cn/privacy">{pub.nav.privacy}</Link>
         </nav>
       </header>
       {children}

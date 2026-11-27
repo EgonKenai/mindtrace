@@ -2470,3 +2470,230 @@ button:disabled {
     align-items: flex-start;
   }
 }
+
+/* China Mainland public unauthenticated safety & privacy pages (P2-D) */
+.cn-public-root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.cn-public-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  border: 2px solid var(--focus);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 10px 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.cn-public-skip-link:focus,
+.cn-public-skip-link:focus-visible {
+  left: 12px;
+}
+
+.cn-public-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.cn-public-header-inner,
+.cn-public-footer-inner {
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+}
+
+.cn-public-header-inner {
+  min-height: 64px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 10px 0;
+}
+
+.cn-public-brand {
+  font-size: 1.05rem;
+  color: var(--text);
+}
+
+.cn-public-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.cn-public-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.cn-public-nav a:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.cn-public-nav a[aria-current="page"] {
+  background: var(--surface-muted);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.cn-public-shell {
+  flex: 1 0 auto;
+  display: grid;
+  align-content: start;
+  gap: 24px;
+}
+
+.cn-public-shell:focus {
+  outline: none;
+}
+
+.cn-public-shell:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.cn-public-eyebrow {
+  margin: 0 0 6px;
+  color: var(--brand);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.cn-public-banner {
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--brand);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 16px 20px;
+}
+
+.cn-public-banner p {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.cn-public-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cn-public-card {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.cn-public-card p {
+  overflow-wrap: anywhere;
+}
+
+.cn-public-card-note {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.cn-public-card-wide {
+  grid-column: 1 / -1;
+}
+
+.cn-public-related {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+
+.cn-public-related h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.cn-public-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cn-public-link-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cn-public-link-button:hover {
+  border-color: var(--brand);
+  background: var(--surface-muted);
+}
+
+.cn-public-footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface-muted);
+  padding: 18px 0;
+}
+
+.cn-public-footer p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+  .cn-public-header-inner,
+  .cn-public-footer-inner {
+    width: min(100% - 24px, 1120px);
+  }
+
+  .cn-public-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cn-public-card-wide {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .cn-public-header-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .cn-public-nav {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cn-public-nav a,
+  .cn-public-link-button {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
