@@ -12,6 +12,10 @@ import {
   type ChinaPlanActionRecord,
   type ChinaPlanSuggestionRecord,
 } from "@/lib/validation/china-long-term-plans";
+import {
+  chinaExportMonthlyReportSchema,
+  type ChinaMonthlyReportRecord,
+} from "@/lib/validation/china-reports-billing";
 import { MAX_SUGGESTION_INDEX } from "@/lib/validation/feedback-outcome-safety";
 import {
   accountDataSchema,
@@ -85,6 +89,7 @@ export interface ChinaExportSnapshot {
   readonly actionPlans?: readonly ChinaActionPlanRecord[];
   readonly planSuggestions?: readonly ChinaPlanSuggestionRecord[];
   readonly longTermInsights?: readonly ChinaLongTermInsightRecord[];
+  readonly monthlyReports?: readonly ChinaMonthlyReportRecord[];
 }
 
 export interface ChinaExportRepository {
@@ -104,6 +109,7 @@ export interface ChinaExportRepositoryLimits {
   readonly maxPlanActionsPerPlan?: number;
   readonly maxPlanSuggestions?: number;
   readonly maxLongTermInsights?: number;
+  readonly maxMonthlyReports?: number;
 }
 
 const positiveRevisionSchema = z
@@ -178,6 +184,12 @@ const exportRepositoryLimitsSchema = z
       .min(1)
       .max(CHINA_EXPORT_LIMITS.maxLongTermInsights)
       .default(CHINA_EXPORT_LIMITS.maxLongTermInsights),
+    maxMonthlyReports: z
+      .number()
+      .int()
+      .min(1)
+      .max(CHINA_EXPORT_LIMITS.maxMonthlyReports)
+      .default(CHINA_EXPORT_LIMITS.maxMonthlyReports),
   })
   .strict();
 
@@ -239,6 +251,16 @@ const longTermInsightColumns = `app_user_id,insight_id,summary_window::integer A
  gentle_suggestions,plan_suggestion_refs,source_summary_snapshot,metadata,
  schema_version::integer AS schema_version,
  to_char(generated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
+ to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at`;
+
+const monthlyReportColumns = `app_user_id,report_id,
+ to_char(period_start, 'YYYY-MM-DD') AS period_start,
+ to_char(period_end, 'YYYY-MM-DD') AS period_end,
+ time_zone,status,entry_day_count::integer AS entry_day_count,entry_count::integer AS entry_count,
+ statistics,content,source_type,safety_label,metadata,
+ schema_version::integer AS schema_version,
+ to_char(generated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
+ to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
  to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at`;
 
 function assertRowBelongsToScope(row: DatabaseRow, scope: UserScope): void {
@@ -506,6 +528,41 @@ function mapLongTermInsightRow(
     metadata,
     schemaVersion: Number(row.schema_version),
     generatedAt: formatExportInstantIso(instantFromTimestamp(row.generated_at)),
+    updatedAt: formatExportInstantIso(instantFromTimestamp(row.updated_at)),
+  });
+}
+
+function mapMonthlyReportRow(
+  row: DatabaseRow,
+  scope: UserScope,
+): ChinaMonthlyReportRecord {
+  assertRowBelongsToScope(row, scope);
+  if (
+    row.metadata !== null &&
+    row.metadata !== undefined &&
+    (typeof row.metadata !== "object" || Array.isArray(row.metadata))
+  ) {
+    throw new PostgresError("invalid_data");
+  }
+  const metadata = sanitizeChinaExportFeedbackMetadata(
+    row.metadata as Record<string, unknown> | null | undefined,
+  );
+  return parseRepositoryData(chinaExportMonthlyReportSchema, {
+    id: row.report_id,
+    periodStart: formatPgDate(row.period_start),
+    periodEnd: formatPgDate(row.period_end),
+    timeZone: row.time_zone,
+    status: row.status,
+    entryDayCount: Number(row.entry_day_count),
+    entryCount: Number(row.entry_count),
+    statistics: row.statistics,
+    content: row.content ?? null,
+    sourceType: row.source_type,
+    safetyLabel: row.safety_label,
+    metadata,
+    schemaVersion: Number(row.schema_version),
+    generatedAt: formatOptionalTimestamp(row.generated_at),
+    createdAt: formatExportInstantIso(instantFromTimestamp(row.created_at)),
     updatedAt: formatExportInstantIso(instantFromTimestamp(row.updated_at)),
   });
 }
@@ -853,6 +910,17 @@ export class PostgresExportRepository implements ChinaExportRepository {
           mapLongTermInsightRow(row, owner),
         );
 
+        const monthlyReportsResult = await tx.query(
+          `SELECT ${monthlyReportColumns} FROM mindtrace.monthly_reports WHERE app_user_id=$1 ORDER BY period_end DESC, report_id COLLATE "C" DESC LIMIT $2`,
+          [owner.appUserId, this.limits.maxMonthlyReports + 1],
+        );
+        if (monthlyReportsResult.rows.length > this.limits.maxMonthlyReports) {
+          throw new ChinaExportSchemaError("EXPORT_LIMIT_EXCEEDED");
+        }
+        const monthlyReports = monthlyReportsResult.rows.map((row) =>
+          mapMonthlyReportRow(row, owner),
+        );
+
         return {
           account,
           productConsents,
@@ -863,6 +931,7 @@ export class PostgresExportRepository implements ChinaExportRepository {
           actionPlans,
           planSuggestions,
           longTermInsights,
+          monthlyReports,
         };
       },
       signal,

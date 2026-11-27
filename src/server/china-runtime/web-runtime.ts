@@ -1,6 +1,7 @@
 import "server-only";
 import { Pool } from "pg";
 
+import type { BillingProvider } from "@/lib/validation/china-reports-billing";
 import {
   UnconfiguredAiFeedbackProvider,
   type AiFeedbackProvider,
@@ -17,6 +18,7 @@ import {
   AuthConnectionPool,
   type AuthPoolConfig,
 } from "@/server/auth/storage/pool";
+import { createTestBillingProvider } from "@/server/billing/test-billing-provider";
 import { PostgresAccountRepository } from "@/server/data/postgres/account-repository";
 import type { PostgresConfig } from "@/server/data/postgres/config";
 import {
@@ -29,6 +31,7 @@ import { PostgresIdentityRepository } from "@/server/data/postgres/identity-repo
 import { PostgresJournalRepository } from "@/server/data/postgres/journal-repository";
 import { PostgresLongTermInsightsRepository } from "@/server/data/postgres/long-term-insights-repository";
 import { PostgresPlansRepository } from "@/server/data/postgres/plans-repository";
+import { PostgresReportsBillingRepository } from "@/server/data/postgres/reports-billing-repository";
 import {
   PostgresAccountDeletionGatewayRepository,
   type DeletionQueryExecutor,
@@ -50,6 +53,11 @@ import {
 } from "@/server/long-term/china-ai-providers";
 import { ChinaLongTermInsightService } from "@/server/long-term/china-long-term-insight-service";
 import { ChinaPlanSuggestionService } from "@/server/long-term/china-plan-suggestion-service";
+import {
+  ChinaMonthlyReportService,
+  UnconfiguredChinaMonthlyReportProvider,
+  type ChinaMonthlyReportProvider,
+} from "@/server/reports/china-monthly-report-service";
 
 import {
   parseChinaWebRuntimeConfig,
@@ -89,6 +97,12 @@ export interface ChinaWebRuntimeOverrides {
   readonly createLongTermInsightProvider?: (
     config: Extract<ChinaWebRuntimeConfig["aiFeedback"], { enabled: true }>,
   ) => ChinaLongTermInsightProvider;
+  readonly createBillingProvider?: (
+    repository: PostgresReportsBillingRepository,
+  ) => BillingProvider;
+  readonly createMonthlyReportProvider?: (
+    config: Extract<ChinaWebRuntimeConfig["aiFeedback"], { enabled: true }>,
+  ) => ChinaMonthlyReportProvider;
   readonly logger?: (record: Readonly<Record<string, unknown>>) => void;
 }
 
@@ -200,6 +214,12 @@ export function createChinaWebRuntime(
   const longTermInsightsRepository = new PostgresLongTermInsightsRepository(
     applicationPool,
   );
+  const reportsBillingRepository = new PostgresReportsBillingRepository(
+    applicationPool,
+  );
+  const billingProvider: BillingProvider = overrides.createBillingProvider
+    ? overrides.createBillingProvider(reportsBillingRepository)
+    : createTestBillingProvider(reportsBillingRepository);
   const exportRepository = new PostgresExportRepository(applicationPool);
   const exportService = new ChinaExportService({
     repository: exportRepository,
@@ -291,6 +311,18 @@ export function createChinaWebRuntime(
     provider: longTermInsightProvider,
     timeoutMs: feedbackTimeoutMs,
   });
+  const monthlyReportProvider: ChinaMonthlyReportProvider =
+    enabledAiConfig && overrides.createMonthlyReportProvider
+      ? overrides.createMonthlyReportProvider(enabledAiConfig)
+      : new UnconfiguredChinaMonthlyReportProvider();
+  const monthlyReportService = new ChinaMonthlyReportService({
+    journal: journals,
+    accounts,
+    reports: reportsBillingRepository,
+    billing: billingProvider,
+    provider: monthlyReportProvider,
+    timeoutMs: feedbackTimeoutMs,
+  });
 
   const runtime: ChinaLocalRuntime = Object.freeze({
     flow,
@@ -306,6 +338,10 @@ export function createChinaWebRuntime(
       plans: plansRepository,
       planSuggestions: planSuggestionService,
       insights: longTermInsightService,
+    }),
+    monthlyReports: Object.freeze({
+      service: monthlyReportService,
+      accounts,
     }),
     feedback: feedbackService,
     deletion: Object.freeze({

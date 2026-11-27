@@ -286,6 +286,94 @@ function longTermInsightRow(overrides: DatabaseRow = {}): DatabaseRow {
   };
 }
 
+function monthlyReportRow(overrides: DatabaseRow = {}): DatabaseRow {
+  return {
+    app_user_id: scope.appUserId,
+    report_id: "report-fictional-001",
+    period_start: "2026-10-27",
+    period_end: "2026-11-25",
+    time_zone: "Asia/Shanghai",
+    status: "ready",
+    entry_day_count: 16,
+    entry_count: 18,
+    statistics: {
+      windowDays: 30,
+      periodStart: "2026-10-27",
+      periodEnd: "2026-11-25",
+      timeZone: "Asia/Shanghai",
+      entryDayCount: 16,
+      entryCount: 18,
+      missingDayCount: 14,
+      averages: {
+        mood: 6.5,
+        stress: 5.2,
+        energy: 6.1,
+        sleepHours: 7.2,
+        sleepQuality: 6.8,
+      },
+      topStressTags: [{ tag: "work", count: 7, avgStress: 6.9 }],
+      correlations: [],
+      methodOutcomes: [],
+    },
+    content: {
+      overview: "近 30 天记录了 16 天，整体波动温和，仅供参考。",
+      recurringStressors: [],
+      possibleAssociations: [],
+      triedMethodsSummary: {
+        triedMethods: [],
+        potentiallyHelpful: [],
+        unhelpfulOrInsufficient: [],
+      },
+      nextMonthGoals: [
+        {
+          title: "保持低负担记录",
+          action: "忙碌日只记评分，随时可暂停。",
+          riskLevel: "low",
+          pausable: true,
+        },
+        {
+          title: "睡前缓冲 10 分钟",
+          action: "睡前减少信息刺激，按需调整。",
+          riskLevel: "low",
+          pausable: true,
+        },
+        {
+          title: "每周轻复盘",
+          action: "每周记录一件可控小事，可随时跳过。",
+          riskLevel: "low",
+          pausable: true,
+        },
+      ],
+      personalCopingCard: {
+        helpfulMethods: ["短暂离开屏幕 5 分钟"],
+        trustedSupportReminders: ["负荷偏高时联系可信任的亲友"],
+        groundingSteps: ["缓慢深呼吸 3 次"],
+        nonCrisisDisclaimer:
+          "仅用于日常自我照护整理，不替代危机计划或医疗服务。",
+        isCrisisPlan: false,
+      },
+      nonMedicalDisclaimer:
+        "本报告仅供个人反思参考，不构成医疗诊断或治疗建议。",
+    },
+    source_type: "ai_generated",
+    safety_label: "low_risk",
+    metadata: {
+      sourceType: "ai_generated",
+      modelVersion: "qwen-plus",
+      promptVersion: "2026-11-27-v1",
+      safetyPolicyVersion: "2026-11-27-v2",
+      prompt: "SECRET_REPORT_PROMPT_MUST_NOT_EXPORT",
+      rawOutput: "RAW_REPORT_OUTPUT_MUST_NOT_EXPORT",
+      apiKey: "sk-fictional-report-key",
+    },
+    schema_version: 1,
+    generated_at: "2026-11-25T16:00:00.000000Z",
+    created_at: "2026-11-25T15:59:50.000000Z",
+    updated_at: "2026-11-25T16:00:00.000000Z",
+    ...overrides,
+  };
+}
+
 type QueryStep =
   | DatabaseRow[]
   | { error: unknown }
@@ -397,6 +485,7 @@ describe("PostgresExportRepository", () => {
         [planActionRow()],
         [planSuggestionRow()],
         [longTermInsightRow()],
+        [monthlyReportRow()],
       ],
     ]);
 
@@ -410,6 +499,7 @@ describe("PostgresExportRepository", () => {
       maxPlanActionsPerPlan: 10,
       maxPlanSuggestions: 15,
       maxLongTermInsights: 15,
+      maxMonthlyReports: 12,
     });
 
     const snapshot = await repository.readExportSnapshot(scope);
@@ -449,6 +539,13 @@ describe("PostgresExportRepository", () => {
       promptVersion: "2026-11-26-v1",
       safetyPolicyVersion: "2026-11-26-v2",
     });
+    expect(snapshot!.monthlyReports).toHaveLength(1);
+    expect(snapshot!.monthlyReports![0].metadata).toEqual({
+      sourceType: "ai_generated",
+      modelVersion: "qwen-plus",
+      promptVersion: "2026-11-27-v1",
+      safetyPolicyVersion: "2026-11-27-v2",
+    });
 
     // All queries ran on a single client inside one BEGIN READ ONLY transaction.
     expect(new Set(calls.map((c) => c.client))).toEqual(new Set([0]));
@@ -477,6 +574,8 @@ describe("PostgresExportRepository", () => {
     expect(calls[11].values).toEqual([scope.appUserId, 16]);
     expect(calls[12].sql).toContain("FROM mindtrace.long_term_insights");
     expect(calls[12].values).toEqual([scope.appUserId, 16]);
+    expect(calls[13].sql).toContain("FROM mindtrace.monthly_reports");
+    expect(calls[13].values).toEqual([scope.appUserId, 13]);
     expect(calls.some((c) => c.sql.includes("safety_events"))).toBe(false);
     expect(calls[calls.length - 1].sql).toBe("COMMIT");
     expect(releases).toHaveBeenCalledWith(0, false);
@@ -581,6 +680,20 @@ describe("PostgresExportRepository", () => {
           [],
           [],
           [longTermInsightRow({ app_user_id: otherUserId })],
+        ],
+      ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow()],
+          [],
+          [],
+          [],
+          [monthlyReportRow({ app_user_id: otherUserId })],
         ],
       ],
     ];
@@ -737,6 +850,23 @@ describe("PostgresExportRepository", () => {
           ],
         ],
       ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow()],
+          [],
+          [],
+          [],
+          [
+            monthlyReportRow({ report_id: "r1" }),
+            monthlyReportRow({ report_id: "r2" }),
+          ],
+        ],
+      ],
     ];
 
     for (const plan of limitExceededPlans) {
@@ -751,6 +881,7 @@ describe("PostgresExportRepository", () => {
         maxPlanActionsPerPlan: 1,
         maxPlanSuggestions: 1,
         maxLongTermInsights: 1,
+        maxMonthlyReports: 1,
       });
 
       await expect(repository.readExportSnapshot(scope)).rejects.toThrowError(
@@ -794,6 +925,7 @@ describe("ChinaExportService", () => {
         [planActionRow()],
         [planSuggestionRow()],
         [longTermInsightRow()],
+        [monthlyReportRow()],
       ],
     ]);
     const repository = new PostgresExportRepository(pool);
@@ -855,6 +987,13 @@ describe("ChinaExportService", () => {
       promptVersion: "2026-11-26-v1",
       safetyPolicyVersion: "2026-11-26-v2",
     });
+    expect(result.document.monthlyReports).toHaveLength(1);
+    expect(result.document.monthlyReports[0].metadata).toEqual({
+      sourceType: "ai_generated",
+      modelVersion: "qwen-plus",
+      promptVersion: "2026-11-27-v1",
+      safetyPolicyVersion: "2026-11-27-v2",
+    });
 
     // Ensure no internal IDs, safety_events audit rows, or forbidden secrets leaked into the serialized JSON.
     expect(result.json).not.toContain(scope.appUserId);
@@ -868,6 +1007,9 @@ describe("ChinaExportService", () => {
     expect(result.json).not.toContain("SECRET_INSIGHT_PROMPT_MUST_NOT_EXPORT");
     expect(result.json).not.toContain("RAW_INSIGHT_OUTPUT_MUST_NOT_EXPORT");
     expect(result.json).not.toContain("sk-fictional-insight-key");
+    expect(result.json).not.toContain("SECRET_REPORT_PROMPT_MUST_NOT_EXPORT");
+    expect(result.json).not.toContain("RAW_REPORT_OUTPUT_MUST_NOT_EXPORT");
+    expect(result.json).not.toContain("sk-fictional-report-key");
     expect(result.json).not.toContain("sk-fictional-key");
     for (const forbidden of CHINA_EXPORT_FORBIDDEN_FIELD_NAMES) {
       expect(result.json).not.toContain(`"${forbidden}"`);
@@ -886,12 +1028,14 @@ describe("ChinaExportService", () => {
         [],
         [],
         [],
+        [],
       ],
       [
         [accountRow()],
         [productConsentRow()],
         [],
         [journalRow()],
+        [],
         [],
         [],
         [],
@@ -918,6 +1062,7 @@ describe("ChinaExportService", () => {
     expect(withdrawnResult.document.actionPlans).toEqual([]);
     expect(withdrawnResult.document.planSuggestions).toEqual([]);
     expect(withdrawnResult.document.longTermInsights).toEqual([]);
+    expect(withdrawnResult.document.monthlyReports).toEqual([]);
 
     const absentAiResult = await service.exportAccountData({
       scope,
@@ -928,6 +1073,7 @@ describe("ChinaExportService", () => {
     expect(absentAiResult.document.actionPlans).toEqual([]);
     expect(absentAiResult.document.planSuggestions).toEqual([]);
     expect(absentAiResult.document.longTermInsights).toEqual([]);
+    expect(absentAiResult.document.monthlyReports).toEqual([]);
   });
 
   it("rejects expired or future recent-auth timestamps without querying repository", async () => {
@@ -1000,6 +1146,7 @@ describe("ChinaExportService", () => {
         [],
         [],
         [],
+        [],
       ],
     ]);
     const repository = new PostgresExportRepository(pool);
@@ -1038,6 +1185,7 @@ describe("ChinaExportService", () => {
         [journalRow()],
         [feedbackRow()],
         [suggestionOutcomeRow()],
+        [],
         [],
         [],
         [],

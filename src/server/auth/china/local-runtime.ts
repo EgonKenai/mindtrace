@@ -3,6 +3,7 @@ import type { ChinaFeedbackService } from "@/server/journal/china-feedback";
 import type { ChinaDeletionRuntimeConfig } from "@/server/deletion/china-deletion-http";
 import type { ChinaExportRuntimeConfig } from "@/server/export/china-export-http";
 import type { ChinaLongTermRuntimeConfig } from "@/server/long-term/china-http";
+import type { ChinaMonthlyReportRuntimeConfig } from "@/server/reports/china-monthly-report-http";
 import type { createIsolatedChinaAuth } from "./factory";
 import type { AccountRepository } from "@/server/data/contracts/account";
 import type { JournalRepository } from "@/server/data/contracts/journal";
@@ -16,6 +17,7 @@ export type ChinaLocalRuntime = {
     accounts: Pick<AccountRepository, "get">;
   };
   longTerm?: ChinaLongTermRuntimeConfig;
+  monthlyReports?: ChinaMonthlyReportRuntimeConfig;
   deletion?: ChinaDeletionRuntimeConfig;
   export?: ChinaExportRuntimeConfig;
 };

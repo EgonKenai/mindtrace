@@ -22,6 +22,10 @@ const extendedHashes = [
     "0008_long_term_insights_and_plans.up.sql",
     "643cf02adbc0fccb538eff382120d808d8cc9b1dd7669b48097238a256d71751",
   ],
+  [
+    "0009_reports_entitlements_feature_flags.up.sql",
+    "b9d45e1894050ab41b3d8997de68c98cec50b4e4431f2625560fc44c44a6aec3",
+  ],
 ];
 const allHashes = [...hashes, ...extendedHashes];
 const passwordKeys = [
@@ -37,7 +41,8 @@ function resolveTargetVersion(targetVersion = 4) {
     targetVersion !== 4 &&
     targetVersion !== 6 &&
     targetVersion !== 7 &&
-    targetVersion !== 8
+    targetVersion !== 8 &&
+    targetVersion !== 9
   ) {
     throw new Error("V2_TARGET_VERSION_REJECTED");
   }
@@ -104,7 +109,10 @@ async function bootstrap(
     if (
       applyPending &&
       (fresh ||
-        (versionTarget !== 6 && versionTarget !== 7 && versionTarget !== 8))
+        (versionTarget !== 6 &&
+          versionTarget !== 7 &&
+          versionTarget !== 8 &&
+          versionTarget !== 9))
     ) {
       throw new Error("V2_UPGRADE_MODE_REJECTED");
     }
@@ -294,6 +302,15 @@ async function bootstrap(
                 "mindtrace.long_term_insights",
               ]
             : [],
+        )
+        .concat(
+          existing.length >= 9
+            ? [
+                "mindtrace.feature_flags",
+                "mindtrace.entitlements",
+                "mindtrace.monthly_reports",
+              ]
+            : [],
         );
       for (const table of existingTables)
         if (
@@ -354,6 +371,15 @@ async function bootstrap(
               "mindtrace.long_term_insights",
             ]
           : [],
+      )
+      .concat(
+        versionTarget >= 9
+          ? [
+              "mindtrace.feature_flags",
+              "mindtrace.entitlements",
+              "mindtrace.monthly_reports",
+            ]
+          : [],
       );
     for (const table of tables)
       if (
@@ -391,13 +417,15 @@ if (require.main === module) {
   const root = path.resolve(__dirname, "..");
   if (process.argv[2] === "--check-sources") {
     try {
-      const targetVersion = process.argv.includes("--target-version=8")
-        ? 8
-        : process.argv.includes("--target-version=7")
-          ? 7
-          : process.argv.includes("--target-version=6")
-            ? 6
-            : 4;
+      const targetVersion = process.argv.includes("--target-version=9")
+        ? 9
+        : process.argv.includes("--target-version=8")
+          ? 8
+          : process.argv.includes("--target-version=7")
+            ? 7
+            : process.argv.includes("--target-version=6")
+              ? 6
+              : 4;
       verifySources(root, { targetVersion });
       process.stdout.write("V2_SOURCES_VERIFIED\n");
     } catch {
@@ -470,7 +498,8 @@ if (require.main === module) {
               !applyPending ||
               (targetVersion !== 6 &&
                 targetVersion !== 7 &&
-                targetVersion !== 8))
+                targetVersion !== 8 &&
+                targetVersion !== 9))
           ) {
             throw new Error("V2_UPGRADE_MODE_REJECTED");
           }
@@ -536,6 +565,27 @@ if (require.main === module) {
               verifyP2bLongTermPlans0008,
             } = require("./postgres-v2-verify-0008.cjs");
             await verifyP2bLongTermPlans0008({
+              createClient: (c) => new Client(c),
+              secrets: packet.secrets,
+              profile,
+              report,
+            });
+            report({ stage: "suite", passed: true });
+            return;
+          }
+          if (packet.verify0009 === true) {
+            if (
+              targetVersion !== 9 ||
+              packet.includeDeletion === true ||
+              packet.includeExport === true
+            ) {
+              throw new Error("V2_VERIFY_0009_REJECTED");
+            }
+            executionStage = "verify_0009";
+            const {
+              verifyP2cReportsBilling0009,
+            } = require("./postgres-v2-verify-0009.cjs");
+            await verifyP2cReportsBilling0009({
               createClient: (c) => new Client(c),
               secrets: packet.secrets,
               profile,

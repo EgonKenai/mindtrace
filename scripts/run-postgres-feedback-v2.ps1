@@ -1,15 +1,15 @@
-param([switch]$AuthorizeLocalFeedbackV2,[switch]$Initialize,[switch]$Reuse,[switch]$Resume,[switch]$UpgradeTo0006,[switch]$UpgradeTo0007,[switch]$Verify0007,[switch]$UpgradeTo0008,[switch]$Verify0008,[switch]$IncludeDeletion,[switch]$IncludeExport,[string]$InspectionRun)
+param([switch]$AuthorizeLocalFeedbackV2,[switch]$Initialize,[switch]$Reuse,[switch]$Resume,[switch]$UpgradeTo0006,[switch]$UpgradeTo0007,[switch]$Verify0007,[switch]$UpgradeTo0008,[switch]$Verify0008,[switch]$UpgradeTo0009,[switch]$Verify0009,[switch]$IncludeDeletion,[switch]$IncludeExport,[string]$InspectionRun)
 $ErrorActionPreference='Stop'
-if(-not $AuthorizeLocalFeedbackV2 -or (([int][bool]$Initialize+[int][bool]$Reuse+[int][bool]$Resume+[int][bool]$UpgradeTo0006+[int][bool]$UpgradeTo0007+[int][bool]$Verify0007+[int][bool]$UpgradeTo0008+[int][bool]$Verify0008) -ne 1)){throw 'V2_EXPLICIT_SINGLE_MODE_REQUIRED'}
+if(-not $AuthorizeLocalFeedbackV2 -or (([int][bool]$Initialize+[int][bool]$Reuse+[int][bool]$Resume+[int][bool]$UpgradeTo0006+[int][bool]$UpgradeTo0007+[int][bool]$Verify0007+[int][bool]$UpgradeTo0008+[int][bool]$Verify0008+[int][bool]$UpgradeTo0009+[int][bool]$Verify0009) -ne 1)){throw 'V2_EXPLICIT_SINGLE_MODE_REQUIRED'}
 if(-not $Resume -and $InspectionRun){throw 'V2_RESUME_RECEIPT_SCOPE_REJECTED'}
 if($PSVersionTable.PSEdition -cne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5){throw 'V2_WINDOWS_POWERSHELL51_REQUIRED'}
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'));if($root -cne 'D:\Projects\AI-Mood-Journal'){throw 'V2_REPOSITORY_REJECTED'}
 . (Join-Path $PSScriptRoot 'postgres-v2-security.ps1')
 . (Join-Path $PSScriptRoot 'postgres-v2-process.ps1')
 . (Join-Path $PSScriptRoot 'postgres-v2-recovery.ps1')
-$schemaOptions=Resolve-V2SchemaOptions ([bool]$Initialize) ([bool]$Reuse) ([bool]$Resume) ([bool]$UpgradeTo0006) ([bool]$IncludeDeletion) ([bool]$IncludeExport) ([bool]$UpgradeTo0007) ([bool]$Verify0007) ([bool]$UpgradeTo0008) ([bool]$Verify0008)
-$isUpgrade=([bool]$UpgradeTo0006 -or [bool]$UpgradeTo0007 -or [bool]$UpgradeTo0008)
-$isExistingCluster=([bool]$Reuse -or [bool]$Resume -or $isUpgrade -or [bool]$Verify0007 -or [bool]$Verify0008)
+$schemaOptions=Resolve-V2SchemaOptions ([bool]$Initialize) ([bool]$Reuse) ([bool]$Resume) ([bool]$UpgradeTo0006) ([bool]$IncludeDeletion) ([bool]$IncludeExport) ([bool]$UpgradeTo0007) ([bool]$Verify0007) ([bool]$UpgradeTo0008) ([bool]$Verify0008) ([bool]$UpgradeTo0009) ([bool]$Verify0009)
+$isUpgrade=([bool]$UpgradeTo0006 -or [bool]$UpgradeTo0007 -or [bool]$UpgradeTo0008 -or [bool]$UpgradeTo0009)
+$isExistingCluster=([bool]$Reuse -or [bool]$Resume -or $isUpgrade -or [bool]$Verify0007 -or [bool]$Verify0008 -or [bool]$Verify0009)
 $base='D:\MindTraceLocal\postgres16-feedback-v2';$data=Join-Path $base 'data';$bin='D:\MindTraceLocal\postgres16-test\pgsql\bin';$vault=Join-Path $base 'secrets\credentials.dpapi'
 $run=[Guid]::NewGuid().ToString('N');$dir=Join-Path $root ".tmp\postgres-v2-$run"
 $result=[ordered]@{profile='feedback-v2';mode=$schemaOptions.mode;targetVersion=$schemaOptions.targetVersion;stage='preflight';passed=$false;suitePassed=$false;upgradePassed=$false;databaseCleanup=$false;httpsClosed=$false;started=$false;stopped=$false;failure=$null;nodePhases=@()}
@@ -20,7 +20,7 @@ function Native([string]$File,[string]$Arguments){
 }
 function NodePhase([string]$Mode,[bool]$Fresh){
  $info=New-V2ProcessInfo (Get-Command node -ErrorAction Stop).Source ('"'+(Join-Path $PSScriptRoot 'postgres-v2-bootstrap.cjs')+'" --v2-authorized') $root
- $packet=@{mode=$Mode;fresh=$Fresh;resume=([bool]$Resume -and $Mode -ceq 'bootstrap');targetVersion=$schemaOptions.targetVersion;applyPending=([bool]$schemaOptions.applyPending -and $Mode -ceq 'upgrade');includeDeletion=[bool]$schemaOptions.includeDeletion;includeExport=[bool]$schemaOptions.includeExport;verify0007=([bool]$schemaOptions.verify0007 -and $Mode -ceq 'test');verify0008=([bool]$schemaOptions.verify0008 -and $Mode -ceq 'test');secrets=@($payload.passwords);clusterId=$payload.clusterId;evidenceDirectory=$dir}|ConvertTo-Json -Compress -Depth 4
+ $packet=@{mode=$Mode;fresh=$Fresh;resume=([bool]$Resume -and $Mode -ceq 'bootstrap');targetVersion=$schemaOptions.targetVersion;applyPending=([bool]$schemaOptions.applyPending -and $Mode -ceq 'upgrade');includeDeletion=[bool]$schemaOptions.includeDeletion;includeExport=[bool]$schemaOptions.includeExport;verify0007=([bool]$schemaOptions.verify0007 -and $Mode -ceq 'test');verify0008=([bool]$schemaOptions.verify0008 -and $Mode -ceq 'test');verify0009=([bool]$schemaOptions.verify0009 -and $Mode -ceq 'test');secrets=@($payload.passwords);clusterId=$payload.clusterId;evidenceDirectory=$dir}|ConvertTo-Json -Compress -Depth 4
  try{$execution=[MindTraceV2Process]::Run($info,$packet,$true,$true,720000,5000,3000,730000);$result['nodeExitCode']=$execution.ExitCode;$output=$execution.Output
   $records=@($output -split "`n"|Where-Object {$_}|ForEach-Object {try{$_|ConvertFrom-Json -ErrorAction Stop}catch{}})
   # Only the fixed stage/status view is copied to ordinary logs, not credential packets or IDs.
@@ -52,17 +52,17 @@ try{
  $portOccupied=@([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()|Where-Object Port -eq 55433).Count -gt 0
  Assert-V2ModeState ([bool]$Initialize) $isExistingCluster (Test-Path -LiteralPath $base) $portOccupied (Test-Path -LiteralPath (Join-Path $data 'postmaster.pid'))
  if((Get-PSDrive D).Free -lt 4GB){throw 'V2_DISK_HEADROOM_REQUIRED'}
- $binaries=$(if($Resume -or $isUpgrade -or $Verify0007 -or $Verify0008){@('postgres.exe','psql.exe','pg_ctl.exe')}else{@('postgres.exe','psql.exe','pg_ctl.exe','initdb.exe')})
+ $binaries=$(if($Resume -or $isUpgrade -or $Verify0007 -or $Verify0008 -or $Verify0009){@('postgres.exe','psql.exe','pg_ctl.exe')}else{@('postgres.exe','psql.exe','pg_ctl.exe','initdb.exe')})
  foreach($exe in $binaries){if((Native (Join-Path $bin $exe) '--version') -notmatch '16\.16\b'){throw 'V2_BINARY_VERSION_REJECTED'}}
  $sourceCheckArgs='"'+(Join-Path $PSScriptRoot 'postgres-v2-bootstrap.cjs')+'" --check-sources'
- if($schemaOptions.targetVersion -eq 8){$sourceCheckArgs+=' --target-version=8'}elseif($schemaOptions.targetVersion -eq 7){$sourceCheckArgs+=' --target-version=7'}elseif($schemaOptions.targetVersion -eq 6){$sourceCheckArgs+=' --target-version=6'}
+ if($schemaOptions.targetVersion -eq 9){$sourceCheckArgs+=' --target-version=9'}elseif($schemaOptions.targetVersion -eq 8){$sourceCheckArgs+=' --target-version=8'}elseif($schemaOptions.targetVersion -eq 7){$sourceCheckArgs+=' --target-version=7'}elseif($schemaOptions.targetVersion -eq 6){$sourceCheckArgs+=' --target-version=6'}
  [void](Native (Get-Command node -ErrorAction Stop).Source $sourceCheckArgs)
  if($Initialize -and (Test-Path -LiteralPath $base)){throw 'V2_TARGET_EXISTS_NO_OVERWRITE'}
  if($isExistingCluster -and (-not(Test-Path -LiteralPath (Join-Path $data 'PG_VERSION')))){throw 'V2_REUSE_CLUSTER_REQUIRED'}
  if($isExistingCluster){Assert-V2PrivateAcl $base;if((Get-Item -LiteralPath $data).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'V2_DATA_LINK_REJECTED'};if(@(Get-ChildItem -LiteralPath (Join-Path $data 'pg_tblspc') -Force).Count){throw 'V2_TABLESPACES_REJECTED'};if((Get-Item -LiteralPath (Join-Path $data 'pg_wal')).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'V2_WAL_LINK_REJECTED'}}
- if(($Reuse -or $isUpgrade -or $Verify0007 -or $Verify0008) -and (Test-Path -LiteralPath (Join-Path $data 'postmaster.pid'))){throw 'V2_ALREADY_RUNNING'}
- $expectedConfirmation=$(if($Initialize){'INIT FEEDBACK V2'}elseif($Resume){'RESUME FEEDBACK V2'}elseif($UpgradeTo0006){'UPGRADE FEEDBACK V2 TO 0006'}elseif($UpgradeTo0007){'UPGRADE FEEDBACK V2 TO 0007'}elseif($Verify0007){'VERIFY FEEDBACK V2 0007'}elseif($UpgradeTo0008){'UPGRADE FEEDBACK V2 TO 0008'}elseif($Verify0008){'VERIFY FEEDBACK V2 0008'}else{'REUSE FEEDBACK V2'})
- if((Read-Host 'Type INIT FEEDBACK V2, REUSE FEEDBACK V2, RESUME FEEDBACK V2, UPGRADE FEEDBACK V2 TO 0006, UPGRADE FEEDBACK V2 TO 0007, VERIFY FEEDBACK V2 0007, UPGRADE FEEDBACK V2 TO 0008 or VERIFY FEEDBACK V2 0008 for the selected mode') -cne $expectedConfirmation){throw 'V2_DECLINED'}
+ if(($Reuse -or $isUpgrade -or $Verify0007 -or $Verify0008 -or $Verify0009) -and (Test-Path -LiteralPath (Join-Path $data 'postmaster.pid'))){throw 'V2_ALREADY_RUNNING'}
+ $expectedConfirmation=$(if($Initialize){'INIT FEEDBACK V2'}elseif($Resume){'RESUME FEEDBACK V2'}elseif($UpgradeTo0006){'UPGRADE FEEDBACK V2 TO 0006'}elseif($UpgradeTo0007){'UPGRADE FEEDBACK V2 TO 0007'}elseif($Verify0007){'VERIFY FEEDBACK V2 0007'}elseif($UpgradeTo0008){'UPGRADE FEEDBACK V2 TO 0008'}elseif($Verify0008){'VERIFY FEEDBACK V2 0008'}elseif($UpgradeTo0009){'UPGRADE FEEDBACK V2 TO 0009'}elseif($Verify0009){'VERIFY FEEDBACK V2 0009'}else{'REUSE FEEDBACK V2'})
+ if((Read-Host 'Type INIT FEEDBACK V2, REUSE FEEDBACK V2, RESUME FEEDBACK V2, UPGRADE FEEDBACK V2 TO 0006, UPGRADE FEEDBACK V2 TO 0007, VERIFY FEEDBACK V2 0007, UPGRADE FEEDBACK V2 TO 0008, VERIFY FEEDBACK V2 0008, UPGRADE FEEDBACK V2 TO 0009 or VERIFY FEEDBACK V2 0009 for the selected mode') -cne $expectedConfirmation){throw 'V2_DECLINED'}
  Stage 'authorization_confirmed'
  if($Initialize){
   Stage 'generate_credentials';New-Item -ItemType Directory -Path $base|Out-Null;Set-V2PrivateAcl $base $true
@@ -100,6 +100,11 @@ try{
   $verified=@($verifyRecords|Where-Object {$_.stage -ceq 'verify_0008_passed' -and $_.passed -eq $true -and $_.schemaVersion -eq 8 -and $_.databaseCleanup -eq $true})
   if($verified.Count -ne 1){throw 'V2_VERIFY_0008_FAILED'}
   $result.suitePassed=$true;$result.databaseCleanup=$true;$result.httpsClosed=$true;Stage 'verify_0008_verified'
+ }elseif($Verify0009){
+  Stage 'verify_0009_dispatched';$verifyRecords=NodePhase 'test' $false
+  $verified=@($verifyRecords|Where-Object {$_.stage -ceq 'verify_0009_passed' -and $_.passed -eq $true -and $_.schemaVersion -eq 9 -and $_.databaseCleanup -eq $true})
+  if($verified.Count -ne 1){throw 'V2_VERIFY_0009_FAILED'}
+  $result.suitePassed=$true;$result.databaseCleanup=$true;$result.httpsClosed=$true;Stage 'verify_0009_verified'
  }else{
   Stage 'bootstrap_dispatched';$records=NodePhase 'bootstrap' ([bool]($Initialize -or $Resume))
   if($Initialize -or $Resume){$bound=@($records|Where-Object stage -eq 'bootstrap_verified');if($bound.Count -ne 1 -or $bound[0].clusterId -cnotmatch '^[0-9]+$'){throw 'V2_CLUSTER_BINDING_MISSING'};Stage 'credential_binding_dispatched';$payload.clusterId=$bound[0].clusterId;$payload.status='ready';Write-V2Vault $vault $payload;Stage 'credentials_ready_bound'}
@@ -114,7 +119,7 @@ try{
  }
 }catch{
  $result.failure='V2_STOP_REVIEW_EVIDENCE';$result.passed=$false
- $allowed=@('V2_PARENT_LINK_REJECTED','V2_PORT_OCCUPIED','V2_DISK_HEADROOM_REQUIRED','V2_BINARY_VERSION_REJECTED','V2_TARGET_EXISTS_NO_OVERWRITE','V2_REUSE_CLUSTER_REQUIRED','V2_ALREADY_RUNNING','V2_DECLINED','V2_PASSWORD_PIPE_TIMEOUT','V2_INITDB_TIMEOUT','V2_INITDB_FAILED','V2_CLUSTER_BINDING_MISSING','V2_DPAPI_PROTECT_FAILED','V2_DPAPI_UNPROTECT_FAILED','V2_ACL_REJECTED','V2_ACL_OWNER_REJECTED','V2_VAULT_BINDING_REJECTED','V2_VAULT_EXISTS','V2_NATIVE_TIMEOUT','V2_NATIVE_FAILED','V2_NODE_TIMEOUT','V2_NODE_FAILED','V2_DATA_LINK_REJECTED','V2_WAL_LINK_REJECTED','V2_TABLESPACES_REJECTED','V2_CLUSTER_VERSION_REJECTED','V2_CHILD_STOP_UNCONFIRMED','V2_BROWSER_EVIDENCE_MISSING','V2_BROWSER_EVIDENCE_LINKED','V2_BROWSER_EVIDENCE_REJECTED','V2_UPGRADE_VERIFICATION_MISSING','V2_EXPORT_REQUIRES_DELETION','V2_UPGRADE_ONLY_NO_BROWSER_FLAGS','V2_VERIFY_0007_NO_BROWSER_FLAGS','V2_VERIFY_0007_FAILED','V2_VERIFY_0008_NO_BROWSER_FLAGS','V2_VERIFY_0008_FAILED','V2_ACCOUNT_E2E_REQUIRES_REUSE')
+ $allowed=@('V2_PARENT_LINK_REJECTED','V2_PORT_OCCUPIED','V2_DISK_HEADROOM_REQUIRED','V2_BINARY_VERSION_REJECTED','V2_TARGET_EXISTS_NO_OVERWRITE','V2_REUSE_CLUSTER_REQUIRED','V2_ALREADY_RUNNING','V2_DECLINED','V2_PASSWORD_PIPE_TIMEOUT','V2_INITDB_TIMEOUT','V2_INITDB_FAILED','V2_CLUSTER_BINDING_MISSING','V2_DPAPI_PROTECT_FAILED','V2_DPAPI_UNPROTECT_FAILED','V2_ACL_REJECTED','V2_ACL_OWNER_REJECTED','V2_VAULT_BINDING_REJECTED','V2_VAULT_EXISTS','V2_NATIVE_TIMEOUT','V2_NATIVE_FAILED','V2_NODE_TIMEOUT','V2_NODE_FAILED','V2_DATA_LINK_REJECTED','V2_WAL_LINK_REJECTED','V2_TABLESPACES_REJECTED','V2_CLUSTER_VERSION_REJECTED','V2_CHILD_STOP_UNCONFIRMED','V2_BROWSER_EVIDENCE_MISSING','V2_BROWSER_EVIDENCE_LINKED','V2_BROWSER_EVIDENCE_REJECTED','V2_UPGRADE_VERIFICATION_MISSING','V2_EXPORT_REQUIRES_DELETION','V2_UPGRADE_ONLY_NO_BROWSER_FLAGS','V2_VERIFY_0007_NO_BROWSER_FLAGS','V2_VERIFY_0007_FAILED','V2_VERIFY_0008_NO_BROWSER_FLAGS','V2_VERIFY_0008_FAILED','V2_VERIFY_0009_NO_BROWSER_FLAGS','V2_VERIFY_0009_FAILED','V2_ACCOUNT_E2E_REQUIRES_REUSE')
  $allowed+=@('V2_PROCESS_START_FAILED','V2_STDIN_TIMEOUT_OR_FAILURE','V2_PROCESS_EXIT_TIMEOUT','V2_OUTPUT_TIMEOUT_OR_FAILURE','V2_PROCESS_NONZERO','V2_PROCESS_IO_FAILED','V2_PASSWORD_PIPE_WRITE_TIMEOUT_OR_FAILURE')
  $allowed+=@('V2_RESUME_RECEIPT_REJECTED','V2_RESUME_RECEIPT_REQUIRED','V2_RESUME_PREPARED_REQUIRED','V2_OTHER_CONTROLLER_PRESENT')
  $result['errorCategory']=$(if($_.Exception.Message -cin $allowed){$_.Exception.Message}else{'V2_TOOL_EXCEPTION'})

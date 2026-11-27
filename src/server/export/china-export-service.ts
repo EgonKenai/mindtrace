@@ -269,6 +269,26 @@ function buildExportCandidate(
       generatedAt: insight.generatedAt,
       updatedAt: insight.updatedAt,
     })),
+    monthlyReports: (snapshot.monthlyReports ?? []).map((report) => ({
+      id: report.id,
+      periodStart: report.periodStart,
+      periodEnd: report.periodEnd,
+      timeZone: report.timeZone,
+      status: report.status,
+      entryDayCount: report.entryDayCount,
+      entryCount: report.entryCount,
+      statistics: report.statistics,
+      content: report.content,
+      sourceType: report.sourceType,
+      safetyLabel: report.safetyLabel,
+      metadata: sanitizeChinaExportFeedbackMetadata(
+        report.metadata as Record<string, unknown>,
+      ),
+      schemaVersion: report.schemaVersion,
+      generatedAt: report.generatedAt,
+      createdAt: report.createdAt,
+      updatedAt: report.updatedAt,
+    })),
   };
 }
 

@@ -9,16 +9,17 @@ function Assert-V2ModeState([bool]$Initialize,[bool]$Reuse,[bool]$RootExists,[bo
  if($PidPresent){throw 'V2_ALREADY_RUNNING'}
 }
 function Test-V2Acceptance([bool]$SuitePassed,[bool]$DatabaseCleanup,[bool]$HttpsClosed,[bool]$DatabaseStopped){return ($SuitePassed -and $DatabaseCleanup -and $HttpsClosed -and $DatabaseStopped)}
-function Resolve-V2SchemaOptions([bool]$Initialize,[bool]$Reuse,[bool]$Resume,[bool]$UpgradeTo0006,[bool]$IncludeDeletion,[bool]$IncludeExport,[bool]$UpgradeTo0007=$false,[bool]$Verify0007=$false,[bool]$UpgradeTo0008=$false,[bool]$Verify0008=$false) {
- if(([int]$Initialize+[int]$Reuse+[int]$Resume+[int]$UpgradeTo0006+[int]$UpgradeTo0007+[int]$Verify0007+[int]$UpgradeTo0008+[int]$Verify0008) -ne 1){throw 'V2_EXPLICIT_SINGLE_MODE_REQUIRED'}
+function Resolve-V2SchemaOptions([bool]$Initialize,[bool]$Reuse,[bool]$Resume,[bool]$UpgradeTo0006,[bool]$IncludeDeletion,[bool]$IncludeExport,[bool]$UpgradeTo0007=$false,[bool]$Verify0007=$false,[bool]$UpgradeTo0008=$false,[bool]$Verify0008=$false,[bool]$UpgradeTo0009=$false,[bool]$Verify0009=$false) {
+ if(([int]$Initialize+[int]$Reuse+[int]$Resume+[int]$UpgradeTo0006+[int]$UpgradeTo0007+[int]$Verify0007+[int]$UpgradeTo0008+[int]$Verify0008+[int]$UpgradeTo0009+[int]$Verify0009) -ne 1){throw 'V2_EXPLICIT_SINGLE_MODE_REQUIRED'}
  if($IncludeExport -and -not $IncludeDeletion){throw 'V2_EXPORT_REQUIRES_DELETION'}
- if(($UpgradeTo0006 -or $UpgradeTo0007 -or $UpgradeTo0008) -and ($IncludeDeletion -or $IncludeExport)){throw 'V2_UPGRADE_ONLY_NO_BROWSER_FLAGS'}
+ if(($UpgradeTo0006 -or $UpgradeTo0007 -or $UpgradeTo0008 -or $UpgradeTo0009) -and ($IncludeDeletion -or $IncludeExport)){throw 'V2_UPGRADE_ONLY_NO_BROWSER_FLAGS'}
  if($Verify0007 -and ($IncludeDeletion -or $IncludeExport)){throw 'V2_VERIFY_0007_NO_BROWSER_FLAGS'}
  if($Verify0008 -and ($IncludeDeletion -or $IncludeExport)){throw 'V2_VERIFY_0008_NO_BROWSER_FLAGS'}
+ if($Verify0009 -and ($IncludeDeletion -or $IncludeExport)){throw 'V2_VERIFY_0009_NO_BROWSER_FLAGS'}
  if(($IncludeDeletion -or $IncludeExport) -and -not $Reuse){throw 'V2_ACCOUNT_E2E_REQUIRES_REUSE'}
- $targetVersion=$(if($UpgradeTo0008 -or $Verify0008){8}elseif($UpgradeTo0007 -or $Verify0007){7}elseif($UpgradeTo0006 -or $IncludeDeletion -or $IncludeExport){6}else{4})
- $mode=$(if($UpgradeTo0006 -or $UpgradeTo0007 -or $UpgradeTo0008){'upgrade'}elseif($Verify0008){'verify0008'}elseif($Verify0007){'verify0007'}elseif($Initialize){'initialize'}elseif($Resume){'resume'}else{'reuse'})
- return [ordered]@{mode=$mode;targetVersion=$targetVersion;applyPending=($UpgradeTo0006 -or $UpgradeTo0007 -or $UpgradeTo0008);includeDeletion=$IncludeDeletion;includeExport=$IncludeExport;verify0007=$Verify0007;verify0008=$Verify0008}
+ $targetVersion=$(if($UpgradeTo0009 -or $Verify0009){9}elseif($UpgradeTo0008 -or $Verify0008){8}elseif($UpgradeTo0007 -or $Verify0007){7}elseif($UpgradeTo0006 -or $IncludeDeletion -or $IncludeExport){6}else{4})
+ $mode=$(if($UpgradeTo0006 -or $UpgradeTo0007 -or $UpgradeTo0008 -or $UpgradeTo0009){'upgrade'}elseif($Verify0009){'verify0009'}elseif($Verify0008){'verify0008'}elseif($Verify0007){'verify0007'}elseif($Initialize){'initialize'}elseif($Resume){'resume'}else{'reuse'})
+ return [ordered]@{mode=$mode;targetVersion=$targetVersion;applyPending=($UpgradeTo0006 -or $UpgradeTo0007 -or $UpgradeTo0008 -or $UpgradeTo0009);includeDeletion=$IncludeDeletion;includeExport=$IncludeExport;verify0007=$Verify0007;verify0008=$Verify0008;verify0009=$Verify0009}
 }
 function Assert-V2ResumeReceipt($Receipt) {
  $p=$Receipt.databaseInspection;$c=$Receipt.childResult

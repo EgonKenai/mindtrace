@@ -235,6 +235,109 @@ function createValidDocument(): ChinaAccountExportDocument {
         updatedAt: "2026-11-25T15:10:00.000Z",
       },
     ],
+    monthlyReports: [
+      {
+        id: "report-fictional-001",
+        periodStart: "2026-10-27",
+        periodEnd: "2026-11-25",
+        timeZone: "Asia/Shanghai",
+        status: "ready",
+        entryDayCount: 16,
+        entryCount: 18,
+        statistics: {
+          windowDays: 30,
+          periodStart: "2026-10-27",
+          periodEnd: "2026-11-25",
+          timeZone: "Asia/Shanghai",
+          entryDayCount: 16,
+          entryCount: 18,
+          missingDayCount: 14,
+          averages: {
+            mood: 6.5,
+            stress: 5.2,
+            energy: 6.1,
+            sleepHours: 7.2,
+            sleepQuality: 6.8,
+          },
+          topStressTags: [{ tag: "work", count: 7, avgStress: 6.9 }],
+          correlations: [
+            {
+              pairKey: "sleep_hours_vs_mood",
+              sampleCount: 16,
+              direction: "positive",
+              strength: "moderate",
+              nonCausalNote: "样本数为 16 天，相关性不代表因果关系。",
+            },
+          ],
+          methodOutcomes: [],
+        },
+        content: {
+          overview: "近 30 天记录了 16 天，整体波动温和，仅供参考。",
+          recurringStressors: [
+            {
+              label: "工作节奏",
+              observation: "工作标签出现较多，仅供参考。",
+              relatedTags: ["work"],
+            },
+          ],
+          possibleAssociations: [
+            {
+              title: "睡眠时长与情绪可能一起变化",
+              description: "16 天记录呈现正向共变趋势，仅供参考。",
+              sampleCount: 16,
+              nonCausalDisclaimer: "相关性不代表因果关系。",
+            },
+          ],
+          triedMethodsSummary: {
+            triedMethods: [],
+            potentiallyHelpful: [],
+            unhelpfulOrInsufficient: [],
+          },
+          nextMonthGoals: [
+            {
+              title: "保持低负担记录",
+              action: "忙碌日只记评分，随时可暂停。",
+              riskLevel: "low",
+              pausable: true,
+            },
+            {
+              title: "睡前缓冲 10 分钟",
+              action: "睡前减少信息刺激，按需调整。",
+              riskLevel: "low",
+              pausable: true,
+            },
+            {
+              title: "每周轻复盘",
+              action: "每周记录一件可控小事，可随时跳过。",
+              riskLevel: "low",
+              pausable: true,
+            },
+          ],
+          personalCopingCard: {
+            helpfulMethods: ["短暂离开屏幕 5 分钟"],
+            trustedSupportReminders: ["负荷偏高时联系可信任的亲友"],
+            groundingSteps: ["缓慢深呼吸 3 次"],
+            nonCrisisDisclaimer:
+              "仅用于日常自我照护整理，不替代危机计划或医疗服务。",
+            isCrisisPlan: false,
+          },
+          nonMedicalDisclaimer:
+            "本报告仅供个人反思参考，不构成医疗诊断或治疗建议。",
+        },
+        sourceType: "ai_generated",
+        safetyLabel: "low_risk",
+        metadata: {
+          sourceType: "ai_generated",
+          modelVersion: "qwen-plus",
+          promptVersion: "2026-11-27-v1",
+          safetyPolicyVersion: "2026-11-27-v2",
+        },
+        schemaVersion: 1,
+        generatedAt: "2026-11-25T16:00:00.000Z",
+        createdAt: "2026-11-25T15:59:50.000Z",
+        updatedAt: "2026-11-25T16:00:00.000Z",
+      },
+    ],
   };
 }
 
@@ -491,6 +594,7 @@ describe("china-export-schema", () => {
     expect(CHINA_EXPORT_LIMITS.maxPlanActionsPerPlan).toBe(200);
     expect(CHINA_EXPORT_LIMITS.maxPlanSuggestions).toBe(2_000);
     expect(CHINA_EXPORT_LIMITS.maxLongTermInsights).toBe(2_000);
+    expect(CHINA_EXPORT_LIMITS.maxMonthlyReports).toBe(240);
     expect(CHINA_EXPORT_LIMITS.maxPayloadBytes).toBe(32 * 1024 * 1024);
   });
 });

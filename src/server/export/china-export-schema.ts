@@ -14,6 +14,11 @@ import {
   type ChinaPlanActionRecord,
   type ChinaPlanSuggestionRecord,
 } from "@/lib/validation/china-long-term-plans";
+import {
+  CHINA_P2C_EXPORT_LIMITS,
+  chinaExportMonthlyReportSchema,
+  type ChinaMonthlyReportRecord,
+} from "@/lib/validation/china-reports-billing";
 import { MAX_SUGGESTION_INDEX } from "@/lib/validation/feedback-outcome-safety";
 import { createJournalEntryInputSchema } from "@/lib/validation/journal";
 import {
@@ -37,6 +42,7 @@ export const CHINA_EXPORT_LIMITS = {
   maxPlanActionsPerPlan: CHINA_P2B_EXPORT_LIMITS.maxPlanActionsPerPlan,
   maxPlanSuggestions: CHINA_P2B_EXPORT_LIMITS.maxPlanSuggestions,
   maxLongTermInsights: CHINA_P2B_EXPORT_LIMITS.maxLongTermInsights,
+  maxMonthlyReports: CHINA_P2C_EXPORT_LIMITS.maxMonthlyReports,
   maxPayloadBytes: 32 * 1024 * 1024,
   defaultRecentAuthWindowSeconds: 300,
   maxRequestBodyBytes: 2048,
@@ -298,6 +304,7 @@ export type ChinaExportSuggestionOutcome = z.infer<
 export {
   chinaExportActionPlanSchema,
   chinaExportLongTermInsightSchema,
+  chinaExportMonthlyReportSchema,
   chinaExportPlanActionSchema,
   chinaExportPlanSuggestionSchema,
 };
@@ -306,6 +313,7 @@ export type ChinaExportPlanAction = ChinaPlanActionRecord;
 export type ChinaExportActionPlan = ChinaActionPlanRecord;
 export type ChinaExportPlanSuggestion = ChinaPlanSuggestionRecord;
 export type ChinaExportLongTermInsight = ChinaLongTermInsightRecord;
+export type ChinaExportMonthlyReport = ChinaMonthlyReportRecord;
 
 export const chinaAccountExportDocumentSchema = z
   .object({
@@ -342,6 +350,9 @@ export const chinaAccountExportDocumentSchema = z
     longTermInsights: z
       .array(chinaExportLongTermInsightSchema)
       .max(CHINA_EXPORT_LIMITS.maxLongTermInsights),
+    monthlyReports: z
+      .array(chinaExportMonthlyReportSchema)
+      .max(CHINA_EXPORT_LIMITS.maxMonthlyReports),
   })
   .strict();
 
