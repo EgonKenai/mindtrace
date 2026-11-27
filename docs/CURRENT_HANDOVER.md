@@ -2,40 +2,41 @@
 
 ## 1. 当前进度
 
-- **P1 基线（已闭环，暂不部署生产）**：P1-C（账户删除）、P1-D（数据导出）、P1-E（运行态自检）、固定 V2 集群 `55433`（`0001–0006`）46/46 E2E、真实 Qwen 冒烟与真实 CloudBase 登录 5/5 均已闭环。
-- **P2-A（AI 反馈效果闭环与独立安全分类器）进行中**：
-  - **Step 1 / 2 / 3A / 3B / 4A / 4B / 5-Prep（纯离线绿灯区）已完成**。
-  - **Step 5-Exec 升级已完成（红灯区）**：固定 V2 集群 `55433`（`mindtrace_cn_feedback_test`）已通过 `--check-sources --target-version=7` 与 `-UpgradeTo0007` 单次升级（`V2 passed: True; stopped: True`，证据：`.tmp/postgres-v2-7ae02438a8b5474c84508969b6ea492e`）。
-  - **Step 5-Verify 修复已完成（纯离线绿灯区）**：已修复 `postgres-v2-verify-0007.cjs` 造数 SQL 列名/常量不匹配并补充脱敏 `failureStage`/`sqlState` 记录。
-  - 待推进：**本机 Windows PowerShell 5.1 执行 `-Verify0007` 完成实库验收**。
+- **P1 基线 & P2-A（均已正式闭环）**：固定 V2 集群 `55433` 已通过 `0001–0007` 实库验收（P2-A 证据：`.tmp/postgres-v2-7fc1d99c137342b3b99439dabbfbef5d/result.json`）。
+- **P2-B（长期洞察与行动计划）离线开发已全部闭环，准备进入红灯区实库验收**：
+  - **Step 1 / Step 2 / Step 3A / Step 3B-1 / Step 3B-2 / Step 4A / Step 4B（纯离线绿灯区）已完成**。
+  - **Step 4C（纯离线绿灯区）已完成**：为固定 V2 集群脚本接入 `-UpgradeTo0008` 与 `-Verify0008`、新增 `0008` 实库核验模块并补齐离线单测与语法检查。
+  - 待推进：**Step 5A（红灯区单步）** 在固定 V2 集群 `55433` 执行 `-UpgradeTo0008`；随后 **Step 5B（红灯区单步）** 执行 `-Verify0008`。
 
-## 2. 本步改动（本轮 2 个代码/测试文件 + 交接文档，纯离线绿灯区）
+## 2. 本步改动（本轮 5 个脚本/测试文件 + 交接文档，共 6 个，纯离线绿灯区）
 
-- `scripts/postgres-v2-verify-0007.cjs`（更新）：将 `verify_0007_seed` 4 条 `INSERT` 修正为 `0001`/`0004` 真实列（`*_seconds` / `*_nanoseconds`、版本列与 `consent_id='ai-processing-2026-06-25-v2'`），并在异常路径记录脱敏 `failureStage` 与白名单 `sqlState`（绝不输出凭据或 SQL 正文）。
-- `tests/unit/china-v2-account-e2e.test.ts`（更新）：补充 4 条造数 SQL 列名与常量契约断言，以及 `verify_0007_failed` 脱敏 `failureStage`/`sqlState` 回归单测。
-- `docs/CURRENT_HANDOVER.md`（更新）：记录 `-UpgradeTo0007` 实库证据与本步最小修复，切换断点至重跑 `-Verify0007`。
+- `scripts/postgres-v2-security.ps1`（修改）：扩展 `Resolve-V2SchemaOptions` 支持 `-UpgradeTo0008` / `-Verify0008` 互斥模式与浏览器参数隔离。
+- `scripts/run-postgres-feedback-v2.ps1`（修改）：新增 `-UpgradeTo0008` / `-Verify0008` 开关、显式确认短语、`--target-version=8` 源码校验及 `verify_0008_passed` 验收分支。
+- `scripts/postgres-v2-bootstrap.cjs`（修改）：登记 `0008_long_term_insights_and_plans.up.sql` 精确 SHA-256（`643cf02adbc0fccb538eff382120d808d8cc9b1dd7669b48097238a256d71751`），支持 `targetVersion=8` 升级、4 张 P2-B 表空库校验与 `verify0008` 分发。
+- `scripts/postgres-v2-verify-0008.cjs`（新增）：P2-B `0008` 实库核验器，覆盖 4 张表 `FORCE RLS` 与属主/函数边界、CRUD 与状态机/不可变触发器、跨用户 RLS 与最小权限、只读事务导出作用域及计划/账户级联清理。
+- `tests/unit/china-v2-account-e2e.test.ts`（修改）：更新 `0001–0008` 校验和数量断言，补充 `0007->0008` 升级、中断不重试、`0008` SQL 静态守卫、`--check-sources --target-version=8` 与 PowerShell 选项单测。
+- `docs/CURRENT_HANDOVER.md`（更新）：记录 Step 4C 闭环并切换断点至 Step 5A（红灯区）。
 
 ## 3. 验证状态（严格分层）
 
-- **已通过（真实 V2 集群）**：
-  - `--check-sources --target-version=7` 与 `-UpgradeTo0007`（`.tmp/postgres-v2-7ae02438a8b5474c84508969b6ea492e`，`migration_7` 已登记且正常停库）。
-- **已通过（纯离线）**：
-  - `node --check scripts/postgres-v2-verify-0007.cjs`、`tsc --noEmit`、`eslint --max-warnings=0`、`prettier --check`；
-  - 定向单测 3 文件 39/39：`china-v2-account-e2e`（14/14）、`p2a-migration-0007`（3/3）、`postgres-migrations`（22/22）。
-- **未执行 / 待重跑**：
-  - 修复后在固定 V2 集群 `55433` 执行 `-Verify0007` 实库验收、真实 Qwen API 调用、Chromium E2E、生产部署。
+- **已通过（真实 V2 集群，历史证据）**：`0001–0007` 与 `-Verify0007`（schema 7，已干净停库）。
+- **已通过（纯离线，本步）**：
+  - PowerShell AST 语法（`run-postgres-feedback-v2.ps1`、`postgres-v2-security.ps1`）、`node --check`（`postgres-v2-bootstrap.cjs`、`postgres-v2-verify-0008.cjs`）、`prettier --check`、`eslint --max-warnings=0`、`tsc --noEmit` 全部通过；
+  - 定向离线单测 3 文件 42/42：`china-v2-account-e2e.test.ts`（17/17）、`p2a-migration-0007.test.ts`（3/3）、`postgres-migrations.test.ts`（22/22）。
+- **未执行**：真实 V2 集群 `0008` 升级与 `-Verify0008`、全量 `npm test`、真实 Qwen API 调用、Chromium E2E、生产部署。
 
 ## 4. 证据与阻断
 
-- `0007` 升级通过证据：`.tmp/postgres-v2-7ae02438a8b5474c84508969b6ea492e/result.json`（只读保留）。
-- 首次 `Verify0007` 失败证据：`.tmp/postgres-v2-c174417ad61447d09a19898e1a56756d/result.json`（已定位为造数 SQL 列名不匹配，首条 `INSERT` 即被拒绝，数据库无残留行且已停库）。
-- PostHog 保持 `POSTHOG_ENABLED=false`、`POSTHOG_PROJECT_KEY` 为空；`0001–0007` SQL 零改动。
+- P2-A 关闭证据：`.tmp/postgres-v2-7fc1d99c137342b3b99439dabbfbef5d/result.json`（只读保留）。
+- `0001–0007` SQL 零改动；PostHog 保持 `POSTHOG_ENABLED=false`、`POSTHOG_PROJECT_KEY` 为空。
+- 即将进入**红灯区**（操作固定 V2 本地集群 `127.0.0.1:55433`），必须先按 `开发规范.md` 第 5.3 节获得用户明确授权。
 
 ## 5. 下一步执行指令（自包含）
 
-- **唯一目标**：在固定 V2 集群 `127.0.0.1:55433`（已处于 schema 7）执行 **`-Verify0007` 实库验收**，无需重跑 `-UpgradeTo0007`。
-- **所属区域**：**红灯区（真实本地数据库，由用户本机执行）**。
-- **本机 Windows PowerShell 5.1 执行命令**（位于 `D:\Projects\AI-Mood-Journal`，提示时输入 `VERIFY FEEDBACK V2 0007`）：
-  `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-postgres-feedback-v2.ps1 -AuthorizeLocalFeedbackV2 -Verify0007`
-- **禁止事项**：严禁重跑 `-UpgradeTo0007`、严禁删除数据目录或重跑 `initdb`、严禁修改 `0001–0007` SQL 或执行 down migration、严禁覆盖 `.tmp/` 既有证据或触碰生产环境。
-- **完成标准**：输出 `V2 passed: True; stopped: True` 并生成 `.tmp/postgres-v2-<run>/result.json`（`verify_0007_passed`、`databaseCleanup: true`），回传证据目录后收口 P2-A Step 5。
+- **唯一目标**：完成 **P2-B Step 5A（红灯区单步）** — 先向用户发起授权请求（说明操作对象、具体影响、是否修改数据、回滚/中断风险、预计费用），获批后仅执行固定 V2 集群 `55433` 的 `-UpgradeTo0008`（由 schema 7 升级至 schema 8 并确认干净停库与 `.tmp/` 证据），完成后立即暂停（不顺延 `-Verify0008`）。
+- **所属区域**：**红灯区（真实本地 PostgreSQL V2 集群迁移，严格单步，必须先授权）**。
+- **涉及命令与文件**：
+  - 授权后执行：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/run-postgres-feedback-v2.ps1 -AuthorizeLocalFeedbackV2 -UpgradeTo0008`（交互确认短语 `UPGRADE FEEDBACK V2 TO 0008`）；
+  - 仅更新 `docs/CURRENT_HANDOVER.md` 记录 `.tmp/postgres-v2-<run>/result.json` 证据路径并将断点切至 Step 5B（`-Verify0008`）。
+- **禁止事项**：未经明确授权禁止启动数据库或读取 DPAPI 凭据；若迁移提交结果未知立即停止禁止重试；严禁修改 `0001–0008` SQL 或覆盖 `.tmp/` 历史证据；严禁调用真实 Qwen API 或触碰生产环境。
+- **完成标准**：用户明确授权后 `-UpgradeTo0008` 返回 `passed: true`、`upgradePassed: true`、`stopped: true`、`targetVersion: 8`，记录安全证据路径到交接文档并立即暂停。

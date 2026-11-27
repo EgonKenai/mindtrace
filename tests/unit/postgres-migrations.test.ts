@@ -44,6 +44,8 @@ describe("PostgreSQL migration static source guards", () => {
       "0006_account_export_readonly.up.sql",
       "0007_feedback_outcomes_and_safety_events.down.sql",
       "0007_feedback_outcomes_and_safety_events.up.sql",
+      "0008_long_term_insights_and_plans.down.sql",
+      "0008_long_term_insights_and_plans.up.sql",
     ]);
     expect(
       [...up.matchAll(/CREATE TABLE mindtrace\.(\w+)/g)].map(

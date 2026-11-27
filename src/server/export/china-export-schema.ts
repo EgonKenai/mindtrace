@@ -3,6 +3,17 @@ import { z } from "zod";
 
 import { supportedLocales } from "@/i18n/config";
 import { feedbackResultSchema } from "@/lib/validation/ai-feedback";
+import {
+  CHINA_P2B_EXPORT_LIMITS,
+  chinaExportActionPlanSchema,
+  chinaExportLongTermInsightSchema,
+  chinaExportPlanActionSchema,
+  chinaExportPlanSuggestionSchema,
+  type ChinaActionPlanRecord,
+  type ChinaLongTermInsightRecord,
+  type ChinaPlanActionRecord,
+  type ChinaPlanSuggestionRecord,
+} from "@/lib/validation/china-long-term-plans";
 import { MAX_SUGGESTION_INDEX } from "@/lib/validation/feedback-outcome-safety";
 import { createJournalEntryInputSchema } from "@/lib/validation/journal";
 import {
@@ -22,6 +33,10 @@ export const CHINA_EXPORT_LIMITS = {
   maxJournalEntries: 20_000,
   maxFeedbackEntries: 20_000,
   maxSuggestionOutcomes: 20_000,
+  maxActionPlans: CHINA_P2B_EXPORT_LIMITS.maxActionPlans,
+  maxPlanActionsPerPlan: CHINA_P2B_EXPORT_LIMITS.maxPlanActionsPerPlan,
+  maxPlanSuggestions: CHINA_P2B_EXPORT_LIMITS.maxPlanSuggestions,
+  maxLongTermInsights: CHINA_P2B_EXPORT_LIMITS.maxLongTermInsights,
   maxPayloadBytes: 32 * 1024 * 1024,
   defaultRecentAuthWindowSeconds: 300,
   maxRequestBodyBytes: 2048,
@@ -280,6 +295,18 @@ export type ChinaExportSuggestionOutcome = z.infer<
   typeof chinaExportSuggestionOutcomeSchema
 >;
 
+export {
+  chinaExportActionPlanSchema,
+  chinaExportLongTermInsightSchema,
+  chinaExportPlanActionSchema,
+  chinaExportPlanSuggestionSchema,
+};
+
+export type ChinaExportPlanAction = ChinaPlanActionRecord;
+export type ChinaExportActionPlan = ChinaActionPlanRecord;
+export type ChinaExportPlanSuggestion = ChinaPlanSuggestionRecord;
+export type ChinaExportLongTermInsight = ChinaLongTermInsightRecord;
+
 export const chinaAccountExportDocumentSchema = z
   .object({
     schemaVersion: z.literal(CHINA_EXPORT_SCHEMA_VERSION),
@@ -306,6 +333,15 @@ export const chinaAccountExportDocumentSchema = z
     suggestionOutcomes: z
       .array(chinaExportSuggestionOutcomeSchema)
       .max(CHINA_EXPORT_LIMITS.maxSuggestionOutcomes),
+    actionPlans: z
+      .array(chinaExportActionPlanSchema)
+      .max(CHINA_EXPORT_LIMITS.maxActionPlans),
+    planSuggestions: z
+      .array(chinaExportPlanSuggestionSchema)
+      .max(CHINA_EXPORT_LIMITS.maxPlanSuggestions),
+    longTermInsights: z
+      .array(chinaExportLongTermInsightSchema)
+      .max(CHINA_EXPORT_LIMITS.maxLongTermInsights),
   })
   .strict();
 

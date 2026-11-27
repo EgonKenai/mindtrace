@@ -27,6 +27,8 @@ import {
 import { PostgresFeedbackRepository } from "@/server/data/postgres/feedback-repository";
 import { PostgresIdentityRepository } from "@/server/data/postgres/identity-repository";
 import { PostgresJournalRepository } from "@/server/data/postgres/journal-repository";
+import { PostgresLongTermInsightsRepository } from "@/server/data/postgres/long-term-insights-repository";
+import { PostgresPlansRepository } from "@/server/data/postgres/plans-repository";
 import {
   PostgresAccountDeletionGatewayRepository,
   type DeletionQueryExecutor,
@@ -40,6 +42,14 @@ import {
   createChinaFeedbackProvider,
   createChinaSafetyClassifier,
 } from "@/server/journal/china-feedback-provider";
+import {
+  createChinaLongTermInsightProvider,
+  createChinaPlanSuggestionProvider,
+  type ChinaLongTermInsightProvider,
+  type ChinaPlanSuggestionProvider,
+} from "@/server/long-term/china-ai-providers";
+import { ChinaLongTermInsightService } from "@/server/long-term/china-long-term-insight-service";
+import { ChinaPlanSuggestionService } from "@/server/long-term/china-plan-suggestion-service";
 
 import {
   parseChinaWebRuntimeConfig,
@@ -73,6 +83,12 @@ export interface ChinaWebRuntimeOverrides {
   readonly createSafetyClassifier?: (
     config: Extract<ChinaWebRuntimeConfig["aiFeedback"], { enabled: true }>,
   ) => SafetyClassifier;
+  readonly createPlanSuggestionProvider?: (
+    config: Extract<ChinaWebRuntimeConfig["aiFeedback"], { enabled: true }>,
+  ) => ChinaPlanSuggestionProvider;
+  readonly createLongTermInsightProvider?: (
+    config: Extract<ChinaWebRuntimeConfig["aiFeedback"], { enabled: true }>,
+  ) => ChinaLongTermInsightProvider;
   readonly logger?: (record: Readonly<Record<string, unknown>>) => void;
 }
 
@@ -180,6 +196,10 @@ export function createChinaWebRuntime(
   const identities = new PostgresIdentityRepository(identityPool);
   const journals = new PostgresJournalRepository(applicationPool);
   const feedbackRepository = new PostgresFeedbackRepository(applicationPool);
+  const plansRepository = new PostgresPlansRepository(applicationPool);
+  const longTermInsightsRepository = new PostgresLongTermInsightsRepository(
+    applicationPool,
+  );
   const exportRepository = new PostgresExportRepository(applicationPool);
   const exportService = new ChinaExportService({
     repository: exportRepository,
@@ -237,6 +257,41 @@ export function createChinaWebRuntime(
     safetyClassifier,
   );
 
+  const planSuggestionProvider: ChinaPlanSuggestionProvider = enabledAiConfig
+    ? overrides.createPlanSuggestionProvider
+      ? overrides.createPlanSuggestionProvider(enabledAiConfig)
+      : createChinaPlanSuggestionProvider({
+          apiKey: enabledAiConfig.apiKey,
+          baseUrl: enabledAiConfig.baseUrl,
+          model: enabledAiConfig.model,
+          fetcher,
+        })
+    : createChinaPlanSuggestionProvider(null);
+  const longTermInsightProvider: ChinaLongTermInsightProvider = enabledAiConfig
+    ? overrides.createLongTermInsightProvider
+      ? overrides.createLongTermInsightProvider(enabledAiConfig)
+      : createChinaLongTermInsightProvider({
+          apiKey: enabledAiConfig.apiKey,
+          baseUrl: enabledAiConfig.baseUrl,
+          model: enabledAiConfig.model,
+          fetcher,
+        })
+    : createChinaLongTermInsightProvider(null);
+  const planSuggestionService = new ChinaPlanSuggestionService({
+    journal: journals,
+    accounts,
+    plans: plansRepository,
+    provider: planSuggestionProvider,
+    timeoutMs: feedbackTimeoutMs,
+  });
+  const longTermInsightService = new ChinaLongTermInsightService({
+    journal: journals,
+    accounts,
+    insights: longTermInsightsRepository,
+    provider: longTermInsightProvider,
+    timeoutMs: feedbackTimeoutMs,
+  });
+
   const runtime: ChinaLocalRuntime = Object.freeze({
     flow,
     origin: config.origin,
@@ -244,6 +299,13 @@ export function createChinaWebRuntime(
     journal: Object.freeze({
       repository: journals,
       accounts,
+    }),
+    longTerm: Object.freeze({
+      journal: journals,
+      accounts,
+      plans: plansRepository,
+      planSuggestions: planSuggestionService,
+      insights: longTermInsightService,
     }),
     feedback: feedbackService,
     deletion: Object.freeze({

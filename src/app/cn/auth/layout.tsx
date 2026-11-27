@@ -4,6 +4,7 @@ import { chinaRuntimeProof } from "@/server/auth/china/local-runtime";
 import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 import { cnAuth as t } from "@/i18n/messages/cn-auth";
 import { cnJournal as j } from "@/i18n/messages/cn-journal";
+import { cnLongTermPlans as p } from "@/i18n/messages/cn-long-term-plans";
 import { cookies } from "next/headers";
 import { sessionCookie } from "@/server/auth/china/security";
 export const dynamic = "force-dynamic";
@@ -48,6 +49,12 @@ export default async function ChinaLayout({
                   <Link href="/cn/auth/history">{j.history}</Link>
                   {" · "}
                   <Link href="/cn/auth/trends">{j.trends}</Link>
+                  {runtime.longTerm && (
+                    <>
+                      {" · "}
+                      <Link href="/cn/auth/plans">{p.navTitle}</Link>
+                    </>
+                  )}
                 </>
               )}
             </>

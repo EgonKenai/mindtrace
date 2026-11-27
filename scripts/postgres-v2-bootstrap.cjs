@@ -18,6 +18,10 @@ const extendedHashes = [
     "0007_feedback_outcomes_and_safety_events.up.sql",
     "3b27bc55b04ae53bb5a174a5cbfe3c45f209a1302674c5ba296c1941022aa097",
   ],
+  [
+    "0008_long_term_insights_and_plans.up.sql",
+    "643cf02adbc0fccb538eff382120d808d8cc9b1dd7669b48097238a256d71751",
+  ],
 ];
 const allHashes = [...hashes, ...extendedHashes];
 const passwordKeys = [
@@ -29,7 +33,12 @@ const passwordKeys = [
   "MINDTRACE_PG_PUBLIC_PASSWORD",
 ];
 function resolveTargetVersion(targetVersion = 4) {
-  if (targetVersion !== 4 && targetVersion !== 6 && targetVersion !== 7) {
+  if (
+    targetVersion !== 4 &&
+    targetVersion !== 6 &&
+    targetVersion !== 7 &&
+    targetVersion !== 8
+  ) {
     throw new Error("V2_TARGET_VERSION_REJECTED");
   }
   return targetVersion;
@@ -94,7 +103,8 @@ async function bootstrap(
     const versionTarget = resolveTargetVersion(targetVersion);
     if (
       applyPending &&
-      (fresh || (versionTarget !== 6 && versionTarget !== 7))
+      (fresh ||
+        (versionTarget !== 6 && versionTarget !== 7 && versionTarget !== 8))
     ) {
       throw new Error("V2_UPGRADE_MODE_REJECTED");
     }
@@ -274,6 +284,16 @@ async function bootstrap(
                 "mindtrace_feedback.safety_events",
               ]
             : [],
+        )
+        .concat(
+          existing.length >= 8
+            ? [
+                "mindtrace.action_plans",
+                "mindtrace.plan_actions",
+                "mindtrace.plan_suggestions",
+                "mindtrace.long_term_insights",
+              ]
+            : [],
         );
       for (const table of existingTables)
         if (
@@ -324,6 +344,16 @@ async function bootstrap(
               "mindtrace_feedback.safety_events",
             ]
           : [],
+      )
+      .concat(
+        versionTarget >= 8
+          ? [
+              "mindtrace.action_plans",
+              "mindtrace.plan_actions",
+              "mindtrace.plan_suggestions",
+              "mindtrace.long_term_insights",
+            ]
+          : [],
       );
     for (const table of tables)
       if (
@@ -361,11 +391,13 @@ if (require.main === module) {
   const root = path.resolve(__dirname, "..");
   if (process.argv[2] === "--check-sources") {
     try {
-      const targetVersion = process.argv.includes("--target-version=7")
-        ? 7
-        : process.argv.includes("--target-version=6")
-          ? 6
-          : 4;
+      const targetVersion = process.argv.includes("--target-version=8")
+        ? 8
+        : process.argv.includes("--target-version=7")
+          ? 7
+          : process.argv.includes("--target-version=6")
+            ? 6
+            : 4;
       verifySources(root, { targetVersion });
       process.stdout.write("V2_SOURCES_VERIFIED\n");
     } catch {
@@ -436,7 +468,9 @@ if (require.main === module) {
             packet.mode === "upgrade" &&
             (packet.fresh ||
               !applyPending ||
-              (targetVersion !== 6 && targetVersion !== 7))
+              (targetVersion !== 6 &&
+                targetVersion !== 7 &&
+                targetVersion !== 8))
           ) {
             throw new Error("V2_UPGRADE_MODE_REJECTED");
           }
@@ -481,6 +515,27 @@ if (require.main === module) {
               verifyP2aFeedback0007,
             } = require("./postgres-v2-verify-0007.cjs");
             await verifyP2aFeedback0007({
+              createClient: (c) => new Client(c),
+              secrets: packet.secrets,
+              profile,
+              report,
+            });
+            report({ stage: "suite", passed: true });
+            return;
+          }
+          if (packet.verify0008 === true) {
+            if (
+              targetVersion !== 8 ||
+              packet.includeDeletion === true ||
+              packet.includeExport === true
+            ) {
+              throw new Error("V2_VERIFY_0008_REJECTED");
+            }
+            executionStage = "verify_0008";
+            const {
+              verifyP2bLongTermPlans0008,
+            } = require("./postgres-v2-verify-0008.cjs");
+            await verifyP2bLongTermPlans0008({
               createClient: (c) => new Client(c),
               secrets: packet.secrets,
               profile,

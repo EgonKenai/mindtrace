@@ -151,6 +151,141 @@ function suggestionOutcomeRow(overrides: DatabaseRow = {}): DatabaseRow {
   };
 }
 
+function actionPlanRow(overrides: DatabaseRow = {}): DatabaseRow {
+  return {
+    app_user_id: scope.appUserId,
+    plan_id: "plan-fictional-001",
+    title: "温和睡眠节奏",
+    description: "睡前留出 10 分钟安静缓冲。",
+    status: "active",
+    source_type: "manual",
+    source_suggestion_id: null,
+    start_date: "2026-11-25",
+    target_date: "2026-12-02",
+    check_in_frequency: "weekly",
+    linked_tags: ["sleep"],
+    schema_version: 1,
+    created_at: "2026-11-25T14:15:00.000000Z",
+    updated_at: "2026-11-25T22:30:00.250000Z",
+    ...overrides,
+  };
+}
+
+function planActionRow(overrides: DatabaseRow = {}): DatabaseRow {
+  return {
+    app_user_id: scope.appUserId,
+    plan_id: "plan-fictional-001",
+    action_id: "action-fictional-001",
+    title: "睡前放下屏幕",
+    description: "睡前 10 分钟远离电子设备。",
+    status: "done",
+    due_date: "2026-11-26",
+    completed_at: "2026-11-25T22:30:00.000000Z",
+    schema_version: 1,
+    created_at: "2026-11-25T14:20:00.000000Z",
+    updated_at: "2026-11-25T22:30:00.000000Z",
+    ...overrides,
+  };
+}
+
+function planSuggestionRow(overrides: DatabaseRow = {}): DatabaseRow {
+  return {
+    app_user_id: scope.appUserId,
+    suggestion_id: "suggestion-fictional-001",
+    summary_window: 7,
+    start_date: "2026-11-19",
+    end_date: "2026-11-25",
+    status: "draft",
+    safety_label: "low_risk",
+    title: "温和节奏调整草稿",
+    description: "结合近期汇总，可以尝试一个低负担的小节奏。",
+    rationale: "近期汇总显示睡眠标签出现较多，仅作可选参考。",
+    linked_tags: ["sleep"],
+    suggested_actions: [
+      {
+        title: "睡前预留 10 分钟安静缓冲",
+        description: "如果你愿意，可以在睡前短暂放松。",
+        linkedTags: ["sleep"],
+        suggestedDueInDays: 2,
+      },
+    ],
+    accepted_plan_id: null,
+    metadata: {
+      sourceType: "ai_generated",
+      modelVersion: "qwen-plus",
+      promptVersion: "2026-11-26-v1",
+      safetyPolicyVersion: "2026-11-26-v2",
+      prompt: "SECRET_SUGGESTION_PROMPT_MUST_NOT_EXPORT",
+      rawOutput: "RAW_SUGGESTION_OUTPUT_MUST_NOT_EXPORT",
+      apiKey: "sk-fictional-suggestion-key",
+    },
+    schema_version: 1,
+    generated_at: "2026-11-25T15:00:00.000000Z",
+    updated_at: "2026-11-25T15:00:00.000000Z",
+    ...overrides,
+  };
+}
+
+function longTermInsightRow(overrides: DatabaseRow = {}): DatabaseRow {
+  return {
+    app_user_id: scope.appUserId,
+    insight_id: "insight-fictional-001",
+    summary_window: 7,
+    start_date: "2026-11-19",
+    end_date: "2026-11-25",
+    status: "saved",
+    safety_label: "low_risk",
+    title: "近 7 天回顾洞察草稿",
+    overview: "基于汇总记录的温和阶段性回顾，仅作自我反思参考。",
+    patterns: [
+      {
+        title: "近期记录节奏",
+        description: "多日持续记录有助于观察状态变化。",
+        confidence: "low",
+        relatedTags: ["sleep"],
+      },
+    ],
+    strengths: ["持续保持了多日记录。"],
+    watch_points: ["空白日期会让均值波动更明显。"],
+    gentle_suggestions: [
+      {
+        title: "保持低负担记录",
+        description: "如果你愿意，可以继续简短记录日常状态。",
+        riskLevel: "low",
+        suggestedActionType: "reflection",
+      },
+    ],
+    plan_suggestion_refs: ["suggestion-fictional-001"],
+    source_summary_snapshot: {
+      summaryWindow: 7,
+      startDate: "2026-11-19",
+      endDate: "2026-11-25",
+      entryCount: 3,
+      moodAverage: 7,
+      stressAverage: 4,
+      energyAverage: 6,
+      sleepAverage: 7.5,
+      sleepQualityAverage: 8,
+      mostCommonTags: [{ tag: "sleep", count: 3 }],
+      notablePatterns: ["近期情绪均值看起来较为平稳。"],
+      missingDays: [],
+    },
+    metadata: {
+      sourceType: "ai_generated",
+      modelVersion: "qwen-plus",
+      promptVersion: "2026-11-26-v1",
+      safetyPolicyVersion: "2026-11-26-v2",
+      prompt: "SECRET_INSIGHT_PROMPT_MUST_NOT_EXPORT",
+      rawOutput: "RAW_INSIGHT_OUTPUT_MUST_NOT_EXPORT",
+      apiKey: "sk-fictional-insight-key",
+    },
+    schema_version: 1,
+    generated_at: "2026-11-25T15:05:00.000000Z",
+    updated_at: "2026-11-25T15:10:00.000000Z",
+    ...overrides,
+  };
+}
+
 type QueryStep =
   | DatabaseRow[]
   | { error: unknown }
@@ -243,7 +378,7 @@ describe("PostgresExportRepository", () => {
     ).toThrowError(new PostgresError("invalid_data"));
   });
 
-  it("reads account, versioned consents, journals, succeeded feedback, and suggestion outcomes in one BEGIN READ ONLY UserScope transaction", async () => {
+  it("reads account, versioned consents, journals, succeeded feedback, suggestion outcomes, and P2-B tables in one BEGIN READ ONLY UserScope transaction", async () => {
     const { pool, calls, releases } = createOfflinePool([
       [
         [accountRow()],
@@ -258,6 +393,10 @@ describe("PostgresExportRepository", () => {
         [journalRow()],
         [feedbackRow()],
         [suggestionOutcomeRow()],
+        [actionPlanRow()],
+        [planActionRow()],
+        [planSuggestionRow()],
+        [longTermInsightRow()],
       ],
     ]);
 
@@ -267,6 +406,10 @@ describe("PostgresExportRepository", () => {
       maxJournalEntries: 25,
       maxFeedbackEntries: 25,
       maxSuggestionOutcomes: 25,
+      maxActionPlans: 15,
+      maxPlanActionsPerPlan: 10,
+      maxPlanSuggestions: 15,
+      maxLongTermInsights: 15,
     });
 
     const snapshot = await repository.readExportSnapshot(scope);
@@ -290,6 +433,22 @@ describe("PostgresExportRepository", () => {
       attempted: true,
       helpfulnessRating: 4,
     });
+    expect(snapshot!.actionPlans).toHaveLength(1);
+    expect(snapshot!.actionPlans![0].actions).toHaveLength(1);
+    expect(snapshot!.planSuggestions).toHaveLength(1);
+    expect(snapshot!.planSuggestions![0].metadata).toEqual({
+      sourceType: "ai_generated",
+      modelVersion: "qwen-plus",
+      promptVersion: "2026-11-26-v1",
+      safetyPolicyVersion: "2026-11-26-v2",
+    });
+    expect(snapshot!.longTermInsights).toHaveLength(1);
+    expect(snapshot!.longTermInsights![0].metadata).toEqual({
+      sourceType: "ai_generated",
+      modelVersion: "qwen-plus",
+      promptVersion: "2026-11-26-v1",
+      safetyPolicyVersion: "2026-11-26-v2",
+    });
 
     // All queries ran on a single client inside one BEGIN READ ONLY transaction.
     expect(new Set(calls.map((c) => c.client))).toEqual(new Set([0]));
@@ -306,6 +465,18 @@ describe("PostgresExportRepository", () => {
       "FROM mindtrace_feedback.suggestion_outcomes",
     );
     expect(calls[8].values).toEqual([scope.appUserId, 26]);
+    expect(calls[9].sql).toContain("FROM mindtrace.action_plans");
+    expect(calls[9].values).toEqual([scope.appUserId, 16]);
+    expect(calls[10].sql).toContain("FROM mindtrace.plan_actions");
+    expect(calls[10].values).toEqual([
+      scope.appUserId,
+      ["plan-fictional-001"],
+      151,
+    ]);
+    expect(calls[11].sql).toContain("FROM mindtrace.plan_suggestions");
+    expect(calls[11].values).toEqual([scope.appUserId, 16]);
+    expect(calls[12].sql).toContain("FROM mindtrace.long_term_insights");
+    expect(calls[12].values).toEqual([scope.appUserId, 16]);
     expect(calls.some((c) => c.sql.includes("safety_events"))).toBe(false);
     expect(calls[calls.length - 1].sql).toBe("COMMIT");
     expect(releases).toHaveBeenCalledWith(0, false);
@@ -362,6 +533,54 @@ describe("PostgresExportRepository", () => {
           [journalRow()],
           [feedbackRow()],
           [suggestionOutcomeRow({ app_user_id: otherUserId })],
+        ],
+      ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow()],
+          [actionPlanRow({ app_user_id: otherUserId })],
+        ],
+      ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow()],
+          [actionPlanRow()],
+          [planActionRow({ app_user_id: otherUserId })],
+        ],
+      ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow()],
+          [],
+          [planSuggestionRow({ app_user_id: otherUserId })],
+        ],
+      ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow()],
+          [],
+          [],
+          [longTermInsightRow({ app_user_id: otherUserId })],
         ],
       ],
     ];
@@ -461,6 +680,63 @@ describe("PostgresExportRepository", () => {
           ],
         ],
       ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow()],
+          [actionPlanRow({ plan_id: "p1" }), actionPlanRow({ plan_id: "p2" })],
+        ],
+      ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow()],
+          [actionPlanRow()],
+          [
+            planActionRow({ action_id: "a1" }),
+            planActionRow({ action_id: "a2" }),
+          ],
+        ],
+      ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow()],
+          [],
+          [
+            planSuggestionRow({ suggestion_id: "s1" }),
+            planSuggestionRow({ suggestion_id: "s2" }),
+          ],
+        ],
+      ],
+      [
+        [
+          [accountRow()],
+          [productConsentRow()],
+          [aiConsentRow()],
+          [journalRow()],
+          [feedbackRow()],
+          [suggestionOutcomeRow()],
+          [],
+          [],
+          [
+            longTermInsightRow({ insight_id: "i1" }),
+            longTermInsightRow({ insight_id: "i2" }),
+          ],
+        ],
+      ],
     ];
 
     for (const plan of limitExceededPlans) {
@@ -471,6 +747,10 @@ describe("PostgresExportRepository", () => {
         maxJournalEntries: 1,
         maxFeedbackEntries: 1,
         maxSuggestionOutcomes: 1,
+        maxActionPlans: 1,
+        maxPlanActionsPerPlan: 1,
+        maxPlanSuggestions: 1,
+        maxLongTermInsights: 1,
       });
 
       await expect(repository.readExportSnapshot(scope)).rejects.toThrowError(
@@ -510,6 +790,10 @@ describe("ChinaExportService", () => {
         [journalRow()],
         [feedbackRow()],
         [suggestionOutcomeRow()],
+        [actionPlanRow()],
+        [planActionRow()],
+        [planSuggestionRow()],
+        [longTermInsightRow()],
       ],
     ]);
     const repository = new PostgresExportRepository(pool);
@@ -552,11 +836,38 @@ describe("ChinaExportService", () => {
         updatedAt: "2026-11-25T14:12:00.500Z",
       },
     ]);
+    expect(result.document.actionPlans).toHaveLength(1);
+    expect(result.document.actionPlans[0].actions).toHaveLength(1);
+    expect(result.document.actionPlans[0].updatedAt).toBe(
+      "2026-11-25T22:30:00.250Z",
+    );
+    expect(result.document.planSuggestions).toHaveLength(1);
+    expect(result.document.planSuggestions[0].metadata).toEqual({
+      sourceType: "ai_generated",
+      modelVersion: "qwen-plus",
+      promptVersion: "2026-11-26-v1",
+      safetyPolicyVersion: "2026-11-26-v2",
+    });
+    expect(result.document.longTermInsights).toHaveLength(1);
+    expect(result.document.longTermInsights[0].metadata).toEqual({
+      sourceType: "ai_generated",
+      modelVersion: "qwen-plus",
+      promptVersion: "2026-11-26-v1",
+      safetyPolicyVersion: "2026-11-26-v2",
+    });
 
     // Ensure no internal IDs, safety_events audit rows, or forbidden secrets leaked into the serialized JSON.
     expect(result.json).not.toContain(scope.appUserId);
     expect(result.json).not.toContain("SECRET_SYSTEM_PROMPT_MUST_NOT_EXPORT");
     expect(result.json).not.toContain("RAW_MODEL_OUTPUT_MUST_NOT_EXPORT");
+    expect(result.json).not.toContain(
+      "SECRET_SUGGESTION_PROMPT_MUST_NOT_EXPORT",
+    );
+    expect(result.json).not.toContain("RAW_SUGGESTION_OUTPUT_MUST_NOT_EXPORT");
+    expect(result.json).not.toContain("sk-fictional-suggestion-key");
+    expect(result.json).not.toContain("SECRET_INSIGHT_PROMPT_MUST_NOT_EXPORT");
+    expect(result.json).not.toContain("RAW_INSIGHT_OUTPUT_MUST_NOT_EXPORT");
+    expect(result.json).not.toContain("sk-fictional-insight-key");
     expect(result.json).not.toContain("sk-fictional-key");
     for (const forbidden of CHINA_EXPORT_FORBIDDEN_FIELD_NAMES) {
       expect(result.json).not.toContain(`"${forbidden}"`);
@@ -572,8 +883,21 @@ describe("ChinaExportService", () => {
         [journalRow()],
         [],
         [],
+        [],
+        [],
+        [],
       ],
-      [[accountRow()], [productConsentRow()], [], [journalRow()], [], []],
+      [
+        [accountRow()],
+        [productConsentRow()],
+        [],
+        [journalRow()],
+        [],
+        [],
+        [],
+        [],
+        [],
+      ],
     ]);
     const repository = new PostgresExportRepository(pool);
     const service = new ChinaExportService({
@@ -591,6 +915,9 @@ describe("ChinaExportService", () => {
     );
     expect(withdrawnResult.document.journalEntries).toHaveLength(1);
     expect(withdrawnResult.document.entryFeedback).toEqual([]);
+    expect(withdrawnResult.document.actionPlans).toEqual([]);
+    expect(withdrawnResult.document.planSuggestions).toEqual([]);
+    expect(withdrawnResult.document.longTermInsights).toEqual([]);
 
     const absentAiResult = await service.exportAccountData({
       scope,
@@ -598,6 +925,9 @@ describe("ChinaExportService", () => {
     });
     expect(absentAiResult.document.consents.aiProcessing).toEqual([]);
     expect(absentAiResult.document.journalEntries).toHaveLength(1);
+    expect(absentAiResult.document.actionPlans).toEqual([]);
+    expect(absentAiResult.document.planSuggestions).toEqual([]);
+    expect(absentAiResult.document.longTermInsights).toEqual([]);
   });
 
   it("rejects expired or future recent-auth timestamps without querying repository", async () => {
@@ -660,7 +990,17 @@ describe("ChinaExportService", () => {
   it("rejects missing or non-active accounts", async () => {
     const { pool } = createOfflinePool([
       [[]],
-      [[accountRow({ status: "deletion_requested" })], [], [], [], [], []],
+      [
+        [accountRow({ status: "deletion_requested" })],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+      ],
     ]);
     const repository = new PostgresExportRepository(pool);
     const service = new ChinaExportService({
@@ -698,6 +1038,9 @@ describe("ChinaExportService", () => {
         [journalRow()],
         [feedbackRow()],
         [suggestionOutcomeRow()],
+        [],
+        [],
+        [],
       ],
     ]);
 

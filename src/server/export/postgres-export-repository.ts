@@ -2,6 +2,16 @@ import "server-only";
 import { z } from "zod";
 
 import { feedbackResultSchema } from "@/lib/validation/ai-feedback";
+import {
+  chinaExportActionPlanSchema,
+  chinaExportLongTermInsightSchema,
+  chinaExportPlanActionSchema,
+  chinaExportPlanSuggestionSchema,
+  type ChinaActionPlanRecord,
+  type ChinaLongTermInsightRecord,
+  type ChinaPlanActionRecord,
+  type ChinaPlanSuggestionRecord,
+} from "@/lib/validation/china-long-term-plans";
 import { MAX_SUGGESTION_INDEX } from "@/lib/validation/feedback-outcome-safety";
 import {
   accountDataSchema,
@@ -41,6 +51,7 @@ import type { TransactionQuery } from "@/server/data/postgres/transaction";
 import {
   CHINA_EXPORT_LIMITS,
   ChinaExportSchemaError,
+  formatExportInstantIso,
   sanitizeChinaExportFeedbackMetadata,
 } from "./china-export-schema";
 
@@ -71,6 +82,9 @@ export interface ChinaExportSnapshot {
   readonly journalEntries: readonly JournalRecord[];
   readonly feedbackEntries: readonly ChinaExportRawFeedbackRecord[];
   readonly suggestionOutcomes?: readonly ChinaExportRawSuggestionOutcomeRecord[];
+  readonly actionPlans?: readonly ChinaActionPlanRecord[];
+  readonly planSuggestions?: readonly ChinaPlanSuggestionRecord[];
+  readonly longTermInsights?: readonly ChinaLongTermInsightRecord[];
 }
 
 export interface ChinaExportRepository {
@@ -86,6 +100,10 @@ export interface ChinaExportRepositoryLimits {
   readonly maxJournalEntries?: number;
   readonly maxFeedbackEntries?: number;
   readonly maxSuggestionOutcomes?: number;
+  readonly maxActionPlans?: number;
+  readonly maxPlanActionsPerPlan?: number;
+  readonly maxPlanSuggestions?: number;
+  readonly maxLongTermInsights?: number;
 }
 
 const positiveRevisionSchema = z
@@ -136,6 +154,30 @@ const exportRepositoryLimitsSchema = z
       .min(1)
       .max(CHINA_EXPORT_LIMITS.maxSuggestionOutcomes)
       .default(CHINA_EXPORT_LIMITS.maxSuggestionOutcomes),
+    maxActionPlans: z
+      .number()
+      .int()
+      .min(1)
+      .max(CHINA_EXPORT_LIMITS.maxActionPlans)
+      .default(CHINA_EXPORT_LIMITS.maxActionPlans),
+    maxPlanActionsPerPlan: z
+      .number()
+      .int()
+      .min(1)
+      .max(CHINA_EXPORT_LIMITS.maxPlanActionsPerPlan)
+      .default(CHINA_EXPORT_LIMITS.maxPlanActionsPerPlan),
+    maxPlanSuggestions: z
+      .number()
+      .int()
+      .min(1)
+      .max(CHINA_EXPORT_LIMITS.maxPlanSuggestions)
+      .default(CHINA_EXPORT_LIMITS.maxPlanSuggestions),
+    maxLongTermInsights: z
+      .number()
+      .int()
+      .min(1)
+      .max(CHINA_EXPORT_LIMITS.maxLongTermInsights)
+      .default(CHINA_EXPORT_LIMITS.maxLongTermInsights),
   })
   .strict();
 
@@ -166,6 +208,37 @@ const feedbackColumns = `app_user_id,entry_id,revision::text AS revision,state,r
 
 const suggestionOutcomeColumns = `app_user_id,entry_id,revision::text AS revision,suggestion_index::integer AS suggestion_index,attempted,helpfulness_rating::integer AS helpfulness_rating,
  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+ to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at`;
+
+const actionPlanColumns = `app_user_id,plan_id,title,description,status,source_type,source_suggestion_id,
+ to_char(start_date, 'YYYY-MM-DD') AS start_date,
+ to_char(target_date, 'YYYY-MM-DD') AS target_date,
+ check_in_frequency,linked_tags,schema_version::integer AS schema_version,
+ to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+ to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at`;
+
+const planActionColumns = `app_user_id,plan_id,action_id,title,description,status,
+ to_char(due_date, 'YYYY-MM-DD') AS due_date,
+ to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS completed_at,
+ schema_version::integer AS schema_version,
+ to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+ to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at`;
+
+const planSuggestionColumns = `app_user_id,suggestion_id,summary_window::integer AS summary_window,
+ to_char(start_date, 'YYYY-MM-DD') AS start_date,
+ to_char(end_date, 'YYYY-MM-DD') AS end_date,
+ status,safety_label,title,description,rationale,linked_tags,suggested_actions,
+ accepted_plan_id,metadata,schema_version::integer AS schema_version,
+ to_char(generated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
+ to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at`;
+
+const longTermInsightColumns = `app_user_id,insight_id,summary_window::integer AS summary_window,
+ to_char(start_date, 'YYYY-MM-DD') AS start_date,
+ to_char(end_date, 'YYYY-MM-DD') AS end_date,
+ status,safety_label,title,overview,patterns,strengths,watch_points,
+ gentle_suggestions,plan_suggestion_refs,source_summary_snapshot,metadata,
+ schema_version::integer AS schema_version,
+ to_char(generated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS generated_at,
  to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at`;
 
 function assertRowBelongsToScope(row: DatabaseRow, scope: UserScope): void {
@@ -306,6 +379,135 @@ function mapSuggestionOutcomeRow(
     createdAt,
     updatedAt,
   };
+}
+
+function formatPgDate(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") return value;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  throw new PostgresError("invalid_data");
+}
+
+function formatOptionalTimestamp(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  return formatExportInstantIso(instantFromTimestamp(value));
+}
+
+function mapPlanActionRow(
+  row: DatabaseRow,
+  scope: UserScope,
+): ChinaPlanActionRecord {
+  assertRowBelongsToScope(row, scope);
+  return parseRepositoryData(chinaExportPlanActionSchema, {
+    id: row.action_id,
+    planId: row.plan_id,
+    title: row.title,
+    description: row.description,
+    status: row.status,
+    dueDate: formatPgDate(row.due_date),
+    completedAt: formatOptionalTimestamp(row.completed_at),
+    schemaVersion: Number(row.schema_version),
+    createdAt: formatExportInstantIso(instantFromTimestamp(row.created_at)),
+    updatedAt: formatExportInstantIso(instantFromTimestamp(row.updated_at)),
+  });
+}
+
+function mapActionPlanRow(
+  row: DatabaseRow,
+  scope: UserScope,
+  actions: readonly ChinaPlanActionRecord[],
+): ChinaActionPlanRecord {
+  assertRowBelongsToScope(row, scope);
+  return parseRepositoryData(chinaExportActionPlanSchema, {
+    id: row.plan_id,
+    title: row.title,
+    description: row.description,
+    status: row.status,
+    sourceType: row.source_type,
+    sourceSuggestionId: row.source_suggestion_id ?? null,
+    startDate: formatPgDate(row.start_date),
+    targetDate: formatPgDate(row.target_date),
+    checkInFrequency: row.check_in_frequency,
+    linkedTags: row.linked_tags,
+    actions: [...actions],
+    schemaVersion: Number(row.schema_version),
+    createdAt: formatExportInstantIso(instantFromTimestamp(row.created_at)),
+    updatedAt: formatExportInstantIso(instantFromTimestamp(row.updated_at)),
+  });
+}
+
+function mapPlanSuggestionRow(
+  row: DatabaseRow,
+  scope: UserScope,
+): ChinaPlanSuggestionRecord {
+  assertRowBelongsToScope(row, scope);
+  if (
+    row.metadata !== null &&
+    row.metadata !== undefined &&
+    (typeof row.metadata !== "object" || Array.isArray(row.metadata))
+  ) {
+    throw new PostgresError("invalid_data");
+  }
+  const metadata = sanitizeChinaExportFeedbackMetadata(
+    row.metadata as Record<string, unknown> | null | undefined,
+  );
+  return parseRepositoryData(chinaExportPlanSuggestionSchema, {
+    id: row.suggestion_id,
+    summaryWindow: Number(row.summary_window),
+    startDate: formatPgDate(row.start_date),
+    endDate: formatPgDate(row.end_date),
+    status: row.status,
+    safetyLabel: row.safety_label,
+    title: row.title,
+    description: row.description,
+    rationale: row.rationale,
+    linkedTags: row.linked_tags,
+    suggestedActions: row.suggested_actions,
+    acceptedPlanId: row.accepted_plan_id ?? null,
+    metadata,
+    schemaVersion: Number(row.schema_version),
+    generatedAt: formatExportInstantIso(instantFromTimestamp(row.generated_at)),
+    updatedAt: formatExportInstantIso(instantFromTimestamp(row.updated_at)),
+  });
+}
+
+function mapLongTermInsightRow(
+  row: DatabaseRow,
+  scope: UserScope,
+): ChinaLongTermInsightRecord {
+  assertRowBelongsToScope(row, scope);
+  if (
+    row.metadata !== null &&
+    row.metadata !== undefined &&
+    (typeof row.metadata !== "object" || Array.isArray(row.metadata))
+  ) {
+    throw new PostgresError("invalid_data");
+  }
+  const metadata = sanitizeChinaExportFeedbackMetadata(
+    row.metadata as Record<string, unknown> | null | undefined,
+  );
+  return parseRepositoryData(chinaExportLongTermInsightSchema, {
+    id: row.insight_id,
+    summaryWindow: Number(row.summary_window),
+    startDate: formatPgDate(row.start_date),
+    endDate: formatPgDate(row.end_date),
+    status: row.status,
+    safetyLabel: row.safety_label,
+    title: row.title,
+    overview: row.overview,
+    patterns: row.patterns,
+    strengths: row.strengths,
+    watchPoints: row.watch_points,
+    gentleSuggestions: row.gentle_suggestions,
+    planSuggestionRefs: row.plan_suggestion_refs,
+    sourceSummarySnapshot: row.source_summary_snapshot,
+    metadata,
+    schemaVersion: Number(row.schema_version),
+    generatedAt: formatExportInstantIso(instantFromTimestamp(row.generated_at)),
+    updatedAt: formatExportInstantIso(instantFromTimestamp(row.updated_at)),
+  });
 }
 
 async function runReadOnlyUserTransaction<T>(
@@ -584,6 +786,73 @@ export class PostgresExportRepository implements ChinaExportRepository {
           mapSuggestionOutcomeRow(row, owner),
         );
 
+        const actionPlansResult = await tx.query(
+          `SELECT ${actionPlanColumns} FROM mindtrace.action_plans WHERE app_user_id=$1 ORDER BY updated_at DESC, plan_id COLLATE "C" DESC LIMIT $2`,
+          [owner.appUserId, this.limits.maxActionPlans + 1],
+        );
+        if (actionPlansResult.rows.length > this.limits.maxActionPlans) {
+          throw new ChinaExportSchemaError("EXPORT_LIMIT_EXCEEDED");
+        }
+
+        const actionsByPlan = new Map<string, ChinaPlanActionRecord[]>();
+        if (actionPlansResult.rows.length > 0) {
+          const planIds = actionPlansResult.rows.map((row) => {
+            assertRowBelongsToScope(row, owner);
+            return parseRepositoryData(feedbackEntryIdSchema, row.plan_id);
+          });
+          const maxTotalActions =
+            this.limits.maxActionPlans * this.limits.maxPlanActionsPerPlan;
+          const planActionsResult = await tx.query(
+            `SELECT ${planActionColumns} FROM mindtrace.plan_actions WHERE app_user_id=$1 AND plan_id = ANY($2::text[]) ORDER BY created_at ASC, action_id COLLATE "C" ASC LIMIT $3`,
+            [owner.appUserId, planIds, maxTotalActions + 1],
+          );
+          if (planActionsResult.rows.length > maxTotalActions) {
+            throw new ChinaExportSchemaError("EXPORT_LIMIT_EXCEEDED");
+          }
+          for (const row of planActionsResult.rows) {
+            const action = mapPlanActionRow(row, owner);
+            const list = actionsByPlan.get(action.planId) ?? [];
+            if (list.length >= this.limits.maxPlanActionsPerPlan) {
+              throw new ChinaExportSchemaError("EXPORT_LIMIT_EXCEEDED");
+            }
+            list.push(action);
+            actionsByPlan.set(action.planId, list);
+          }
+        }
+        const actionPlans = actionPlansResult.rows.map((row) =>
+          mapActionPlanRow(
+            row,
+            owner,
+            actionsByPlan.get(String(row.plan_id)) ?? [],
+          ),
+        );
+
+        const planSuggestionsResult = await tx.query(
+          `SELECT ${planSuggestionColumns} FROM mindtrace.plan_suggestions WHERE app_user_id=$1 ORDER BY generated_at DESC, suggestion_id COLLATE "C" DESC LIMIT $2`,
+          [owner.appUserId, this.limits.maxPlanSuggestions + 1],
+        );
+        if (
+          planSuggestionsResult.rows.length > this.limits.maxPlanSuggestions
+        ) {
+          throw new ChinaExportSchemaError("EXPORT_LIMIT_EXCEEDED");
+        }
+        const planSuggestions = planSuggestionsResult.rows.map((row) =>
+          mapPlanSuggestionRow(row, owner),
+        );
+
+        const longTermInsightsResult = await tx.query(
+          `SELECT ${longTermInsightColumns} FROM mindtrace.long_term_insights WHERE app_user_id=$1 ORDER BY generated_at DESC, insight_id COLLATE "C" DESC LIMIT $2`,
+          [owner.appUserId, this.limits.maxLongTermInsights + 1],
+        );
+        if (
+          longTermInsightsResult.rows.length > this.limits.maxLongTermInsights
+        ) {
+          throw new ChinaExportSchemaError("EXPORT_LIMIT_EXCEEDED");
+        }
+        const longTermInsights = longTermInsightsResult.rows.map((row) =>
+          mapLongTermInsightRow(row, owner),
+        );
+
         return {
           account,
           productConsents,
@@ -591,6 +860,9 @@ export class PostgresExportRepository implements ChinaExportRepository {
           journalEntries,
           feedbackEntries,
           suggestionOutcomes,
+          actionPlans,
+          planSuggestions,
+          longTermInsights,
         };
       },
       signal,

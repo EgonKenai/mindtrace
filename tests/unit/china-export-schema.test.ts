@@ -11,9 +11,13 @@ import {
   CHINA_EXPORT_SCHEMA_VERSION,
   chinaAccountExportDocumentSchema,
   chinaExportAccountSchema,
+  chinaExportActionPlanSchema,
   chinaExportFeedbackEntrySchema,
   chinaExportFeedbackMetadataSchema,
   chinaExportJournalEntrySchema,
+  chinaExportLongTermInsightSchema,
+  chinaExportPlanActionSchema,
+  chinaExportPlanSuggestionSchema,
   chinaExportRequestSchema,
   chinaExportSuggestionOutcomeSchema,
   ChinaExportSchemaError,
@@ -112,6 +116,123 @@ function createValidDocument(): ChinaAccountExportDocument {
         helpfulnessRating: 4,
         createdAt: "2026-11-25T14:10:00.000Z",
         updatedAt: "2026-11-25T14:12:00.000Z",
+      },
+    ],
+    actionPlans: [
+      {
+        id: "plan-fictional-001",
+        title: "温和睡眠节奏",
+        description: "睡前留出 10 分钟安静缓冲。",
+        status: "active",
+        sourceType: "manual",
+        sourceSuggestionId: null,
+        startDate: "2026-11-25",
+        targetDate: "2026-12-02",
+        checkInFrequency: "weekly",
+        linkedTags: ["sleep"],
+        actions: [
+          {
+            id: "action-fictional-001",
+            planId: "plan-fictional-001",
+            title: "睡前放下屏幕",
+            description: "睡前 10 分钟远离电子设备。",
+            status: "done",
+            dueDate: "2026-11-26",
+            completedAt: "2026-11-25T22:30:00.000Z",
+            schemaVersion: 1,
+            createdAt: "2026-11-25T14:20:00.000Z",
+            updatedAt: "2026-11-25T22:30:00.000Z",
+          },
+        ],
+        schemaVersion: 1,
+        createdAt: "2026-11-25T14:15:00.000Z",
+        updatedAt: "2026-11-25T22:30:00.000Z",
+      },
+    ],
+    planSuggestions: [
+      {
+        id: "suggestion-fictional-001",
+        summaryWindow: 7,
+        startDate: "2026-11-19",
+        endDate: "2026-11-25",
+        status: "draft",
+        safetyLabel: "low_risk",
+        title: "温和节奏调整草稿",
+        description: "结合近期汇总，可以尝试一个低负担的小节奏。",
+        rationale: "近期汇总显示睡眠标签出现较多，仅作可选参考。",
+        linkedTags: ["sleep"],
+        suggestedActions: [
+          {
+            title: "睡前预留 10 分钟安静缓冲",
+            description: "如果你愿意，可以在睡前短暂放松。",
+            linkedTags: ["sleep"],
+            suggestedDueInDays: 2,
+          },
+        ],
+        acceptedPlanId: null,
+        metadata: {
+          sourceType: "ai_generated",
+          modelVersion: "qwen-plus",
+          promptVersion: "2026-11-26-v1",
+          safetyPolicyVersion: "2026-11-26-v2",
+        },
+        schemaVersion: 1,
+        generatedAt: "2026-11-25T15:00:00.000Z",
+        updatedAt: "2026-11-25T15:00:00.000Z",
+      },
+    ],
+    longTermInsights: [
+      {
+        id: "insight-fictional-001",
+        summaryWindow: 7,
+        startDate: "2026-11-19",
+        endDate: "2026-11-25",
+        status: "saved",
+        safetyLabel: "low_risk",
+        title: "近 7 天回顾洞察草稿",
+        overview: "基于汇总记录的温和阶段性回顾，仅作自我反思参考。",
+        patterns: [
+          {
+            title: "近期记录节奏",
+            description: "多日持续记录有助于观察状态变化。",
+            confidence: "low",
+            relatedTags: ["sleep"],
+          },
+        ],
+        strengths: ["持续保持了多日记录。"],
+        watchPoints: ["空白日期会让均值波动更明显。"],
+        gentleSuggestions: [
+          {
+            title: "保持低负担记录",
+            description: "如果你愿意，可以继续简短记录日常状态。",
+            riskLevel: "low",
+            suggestedActionType: "reflection",
+          },
+        ],
+        planSuggestionRefs: ["suggestion-fictional-001"],
+        sourceSummarySnapshot: {
+          summaryWindow: 7,
+          startDate: "2026-11-19",
+          endDate: "2026-11-25",
+          entryCount: 3,
+          moodAverage: 7,
+          stressAverage: 4,
+          energyAverage: 6,
+          sleepAverage: 7.5,
+          sleepQualityAverage: 8,
+          mostCommonTags: [{ tag: "sleep", count: 3 }],
+          notablePatterns: ["近期情绪均值看起来较为平稳。"],
+          missingDays: [],
+        },
+        metadata: {
+          sourceType: "ai_generated",
+          modelVersion: "qwen-plus",
+          promptVersion: "2026-11-26-v1",
+          safetyPolicyVersion: "2026-11-26-v2",
+        },
+        schemaVersion: 1,
+        generatedAt: "2026-11-25T15:05:00.000Z",
+        updatedAt: "2026-11-25T15:10:00.000Z",
       },
     ],
   };
@@ -244,6 +365,40 @@ describe("china-export-schema", () => {
         safetyEvents: [],
       }).success,
     ).toBe(false);
+
+    expect(
+      chinaExportActionPlanSchema.safeParse({
+        ...valid.actionPlans[0],
+        appUserId: "00000000-0000-4000-8000-000000000001",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      chinaExportPlanActionSchema.safeParse({
+        ...valid.actionPlans[0].actions[0],
+        appUserId: "00000000-0000-4000-8000-000000000001",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      chinaExportPlanSuggestionSchema.safeParse({
+        ...valid.planSuggestions[0],
+        metadata: {
+          ...valid.planSuggestions[0].metadata,
+          prompt: "forbidden prompt",
+        },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      chinaExportLongTermInsightSchema.safeParse({
+        ...valid.longTermInsights[0],
+        metadata: {
+          ...valid.longTermInsights[0].metadata,
+          rawOutput: "forbidden raw output",
+        },
+      }).success,
+    ).toBe(false);
   });
 
   it("projects only whitelisted feedback metadata keys and strips secrets/control characters", () => {
@@ -332,6 +487,10 @@ describe("china-export-schema", () => {
     expect(CHINA_EXPORT_LIMITS.maxJournalEntries).toBe(20_000);
     expect(CHINA_EXPORT_LIMITS.maxFeedbackEntries).toBe(20_000);
     expect(CHINA_EXPORT_LIMITS.maxSuggestionOutcomes).toBe(20_000);
+    expect(CHINA_EXPORT_LIMITS.maxActionPlans).toBe(2_000);
+    expect(CHINA_EXPORT_LIMITS.maxPlanActionsPerPlan).toBe(200);
+    expect(CHINA_EXPORT_LIMITS.maxPlanSuggestions).toBe(2_000);
+    expect(CHINA_EXPORT_LIMITS.maxLongTermInsights).toBe(2_000);
     expect(CHINA_EXPORT_LIMITS.maxPayloadBytes).toBe(32 * 1024 * 1024);
   });
 });

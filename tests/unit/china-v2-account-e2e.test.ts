@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it, expect, vi } from "vitest";
@@ -106,12 +107,14 @@ function makeFakeV2Client(initialVersion: number, failAtVersion?: number) {
 }
 
 describe("V2 0005/0006 upgrade, inspection, and gated browser E2E", () => {
-  it("verifies pinned SHA-256 hashes for 0001-0007 without modifying SQL files", () => {
+  it("verifies pinned SHA-256 hashes for 0001-0008 without modifying SQL files", () => {
     const sqls6 = v2.verifySources(process.cwd(), { targetVersion: 6 });
     expect(sqls6).toHaveLength(6);
     const sqls7 = v2.verifySources(process.cwd(), { targetVersion: 7 });
     expect(sqls7).toHaveLength(7);
-    expect(v2.allHashes).toHaveLength(7);
+    const sqls8 = v2.verifySources(process.cwd(), { targetVersion: 8 });
+    expect(sqls8).toHaveLength(8);
+    expect(v2.allHashes).toHaveLength(8);
     expect(() => v2.verifySources(process.cwd(), { targetVersion: 5 })).toThrow(
       "V2_TARGET_VERSION_REJECTED",
     );
@@ -252,7 +255,7 @@ describe("V2 0005/0006 upgrade, inspection, and gated browser E2E", () => {
       }),
       secrets,
     );
-    expect(result.registrations).toHaveLength(7);
+    expect(result.registrations).toHaveLength(8);
     expect(result.registrations.every((row) => row.checksumMatches)).toBe(true);
     expect(result.counts["mindtrace_deletion.tasks"]).toBe(0);
   });
@@ -1099,5 +1102,175 @@ Write-Output 'OFFLINE_PS_LAUNCHER_GUARDS_PASSED'`;
       sqlState: "428C9",
     });
     expect(JSON.stringify(failedStages)).not.toContain(secrets[0]);
+  });
+
+  it("upgrades an existing 0007 V2 cluster to 0008 once without re-running 0001-0007", async () => {
+    const fake = makeFakeV2Client(7);
+    const result = await v2.bootstrap(fake.create, {
+      fresh: false,
+      applyPending: true,
+      targetVersion: 8,
+      clusterId: "55433",
+      secrets,
+      root: process.cwd(),
+      report: (r: Record<string, unknown>) => fake.stages.push(r),
+    });
+    expect(result).toEqual({
+      clusterId: "55433",
+      stage: "bootstrap_verified",
+      schemaVersion: 8,
+    });
+    expect(fake.applied).toEqual([8]);
+    expect(fake.registered).toHaveLength(8);
+    expect(JSON.stringify(fake.stages)).not.toContain(secrets[0]);
+  });
+
+  it("stops with V2_DATABASE_OUTCOME_UNKNOWN and no retry if 0008 fails mid-upgrade", async () => {
+    const fake = makeFakeV2Client(7, 8);
+    await expect(
+      v2.bootstrap(fake.create, {
+        fresh: false,
+        applyPending: true,
+        targetVersion: 8,
+        clusterId: "55433",
+        secrets,
+        root: process.cwd(),
+        report: (r: Record<string, unknown>) => fake.stages.push(r),
+      }),
+    ).rejects.toThrow("V2_BOOTSTRAP_FAILED");
+    expect(fake.applied).toEqual([8]);
+    expect(fake.stages.at(-1)).toMatchObject({
+      stage: "migration_8",
+      passed: false,
+      failure: "V2_DATABASE_OUTCOME_UNKNOWN",
+      retryAllowed: false,
+    });
+  });
+
+  it("guards 0008 SQL checksums, FORCE RLS, least-privilege grants, CLI --check-sources, and PowerShell 0008 flags offline", async () => {
+    const up = fs.readFileSync(
+      "db/postgres/migrations/0008_long_term_insights_and_plans.up.sql",
+      "utf8",
+    );
+    const down = fs.readFileSync(
+      "db/postgres/migrations/0008_long_term_insights_and_plans.down.sql",
+      "utf8",
+    );
+    const compactSql = up.replace(/--[^\n]*/g, "").replace(/\s+/g, " ");
+
+    expect(up).toContain("SELECT pg_catalog.pg_advisory_xact_lock(682104001);");
+    expect(up).toContain(
+      "max(version) FROM mindtrace_meta.schema_migrations) IS DISTINCT FROM 7::bigint",
+    );
+    expect(up).toContain("MESSAGE = 'P2B_LONG_TERM_PLANS_MIGRATION_REJECTED'");
+    for (const table of [
+      "action_plans",
+      "plan_actions",
+      "plan_suggestions",
+      "long_term_insights",
+    ]) {
+      expect(compactSql).toContain(
+        `ALTER TABLE mindtrace.${table} ENABLE ROW LEVEL SECURITY;`,
+      );
+      expect(compactSql).toContain(
+        `ALTER TABLE mindtrace.${table} FORCE ROW LEVEL SECURITY;`,
+      );
+      expect(compactSql).toContain(
+        `CREATE POLICY deletion_${table}_delete ON mindtrace.${table} FOR DELETE TO mindtrace_deletion_owner USING (true);`,
+      );
+    }
+    expect(compactSql).not.toMatch(
+      /GRANT[^;]*DELETE[^;]*ON mindtrace\.(plan_suggestions|long_term_insights) TO mindtrace_app/i,
+    );
+    expect(compactSql).not.toMatch(/\bBYPASSRLS\b/i);
+    expect(down).toContain(
+      "DELETE FROM mindtrace_meta.schema_migrations WHERE version = 8;",
+    );
+
+    const actualDigest = createHash("sha256").update(up).digest("hex");
+    expect(v2.allHashes[7]).toEqual([
+      "0008_long_term_insights_and_plans.up.sql",
+      actualDigest,
+    ]);
+    const cliOut = execFileSync(
+      process.execPath,
+      [
+        "scripts/postgres-v2-bootstrap.cjs",
+        "--check-sources",
+        "--target-version=8",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(cliOut.trim()).toBe("V2_SOURCES_VERIFIED");
+
+    const verifier = require("../../scripts/postgres-v2-verify-0008.cjs") as {
+      verifyP2bLongTermPlans0008: (opts: {
+        createClient: () => never;
+        secrets: unknown;
+      }) => Promise<unknown>;
+    };
+    await expect(
+      verifier.verifyP2bLongTermPlans0008({
+        createClient: () => {
+          throw new Error("SHOULD_NOT_CONNECT");
+        },
+        secrets: ["too-short"],
+      }),
+    ).rejects.toThrow("V2_CREDENTIAL_PAYLOAD_REJECTED");
+
+    const runner = fs.readFileSync(
+      "scripts/run-postgres-feedback-v2.ps1",
+      "utf8",
+    );
+    expect(runner).toContain("[switch]$UpgradeTo0008");
+    expect(runner).toContain("[switch]$Verify0008");
+    expect(runner).toContain("UPGRADE FEEDBACK V2 TO 0008");
+    expect(runner).toContain("VERIFY FEEDBACK V2 0008");
+    expect(runner).toContain("verify_0008_passed");
+
+    const psCheck = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        [
+          ". 'scripts/postgres-v2-security.ps1'",
+          "$u = Resolve-V2SchemaOptions $false $false $false $false $false $false $false $false $true $false",
+          "$v = Resolve-V2SchemaOptions $false $false $false $false $false $false $false $false $false $true",
+          "$err = $null; try { Resolve-V2SchemaOptions $false $false $false $false $true $false $false $false $false $true | Out-Null } catch { $err = $_.Exception.Message }",
+          "@{ upgrade = $u; verify = $v; rejectBrowser = $err } | ConvertTo-Json -Compress -Depth 4",
+        ].join("; "),
+      ],
+      { encoding: "utf8" },
+    );
+    const parsed = JSON.parse(psCheck.trim()) as {
+      upgrade: {
+        mode: string;
+        targetVersion: number;
+        applyPending: boolean;
+        verify0008: boolean;
+      };
+      verify: {
+        mode: string;
+        targetVersion: number;
+        applyPending: boolean;
+        verify0008: boolean;
+      };
+      rejectBrowser: string;
+    };
+    expect(parsed.upgrade).toMatchObject({
+      mode: "upgrade",
+      targetVersion: 8,
+      applyPending: true,
+      verify0008: false,
+    });
+    expect(parsed.verify).toMatchObject({
+      mode: "verify0008",
+      targetVersion: 8,
+      applyPending: false,
+      verify0008: true,
+    });
+    expect(parsed.rejectBrowser).toBe("V2_VERIFY_0008_NO_BROWSER_FLAGS");
   });
 });
