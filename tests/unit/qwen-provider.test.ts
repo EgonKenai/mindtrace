@@ -415,6 +415,10 @@ describe("QwenAiFeedbackProvider", () => {
     expect(requestBody.messages[0].content).toMatch(
       /user must explicitly confirm|所有用户可见字段使用简体中文/,
     );
+    expect(requestBody.messages[0].content).toContain("Response JSON Schema");
+    expect(requestBody.messages[0].content).toContain('"suggestedActions"');
+    expect(requestBody.messages[0].content).toContain('"suggestedDueInDays"');
+    expect(requestBody.messages[0].content).toContain('"rationale"');
     expect(JSON.parse(requestBody.messages[1].content)).toEqual(
       planSuggestionInput,
     );
@@ -463,6 +467,10 @@ describe("QwenAiFeedbackProvider", () => {
     expect(requestBody.messages[0].content).toMatch(
       /must not automatically create action plans|所有用户可见字段使用简体中文/,
     );
+    expect(requestBody.messages[0].content).toContain("Response JSON Schema");
+    expect(requestBody.messages[0].content).toContain('"gentleSuggestions"');
+    expect(requestBody.messages[0].content).toContain('"suggestedActionType"');
+    expect(requestBody.messages[0].content).toContain('"planSuggestionRefs"');
     expect(JSON.parse(requestBody.messages[1].content)).toEqual(
       longTermInsightInput,
     );

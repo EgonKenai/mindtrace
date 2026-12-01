@@ -718,6 +718,23 @@ export class PostgresPlansRepository {
       return mapSuggestionRow(updated.rows[0], owner);
     });
   }
+
+  async deleteSuggestion(
+    scope: UserScope,
+    suggestionId: string,
+  ): Promise<boolean> {
+    const owner = parseRepositoryData(userScopeSchema, scope);
+    const id = parseRepositoryData(resourceIdSchema, suggestionId);
+
+    return this.transactions.runActive(owner, async (tx) => {
+      const result = await tx.query(
+        `DELETE FROM mindtrace.plan_suggestions
+         WHERE app_user_id = $1 AND suggestion_id = $2`,
+        [owner.appUserId, id],
+      );
+      return (result.rowCount ?? 0) === 1;
+    });
+  }
 }
 
 export { CHINA_LONG_TERM_SCHEMA_VERSION };

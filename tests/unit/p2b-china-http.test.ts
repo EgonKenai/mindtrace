@@ -34,6 +34,8 @@ import type { PostgresConfig } from "@/server/data/postgres/config";
 import { PostgresPool } from "@/server/data/postgres/connection";
 import { PostgresError } from "@/server/data/postgres/errors";
 import {
+  createChinaLongTermInsightProvider,
+  createChinaPlanSuggestionProvider,
   FakeChinaLongTermInsightProvider,
   FakeChinaPlanSuggestionProvider,
 } from "@/server/long-term/china-ai-providers";
@@ -49,8 +51,19 @@ import {
   type ChinaPlansHttpDependencies,
   type ChinaPlansRepositoryPort,
 } from "@/server/long-term/china-http";
-import { ChinaLongTermInsightError } from "@/server/long-term/china-long-term-insight-service";
-import { ChinaPlanSuggestionError } from "@/server/long-term/china-plan-suggestion-service";
+import {
+  ChinaLongTermInsightError,
+  ChinaLongTermInsightService,
+} from "@/server/long-term/china-long-term-insight-service";
+import {
+  ChinaPlanSuggestionError,
+  ChinaPlanSuggestionService,
+} from "@/server/long-term/china-plan-suggestion-service";
+import {
+  CONSENT_VERSIONS,
+  CURRENT_AI_PROCESSING_CONSENT_ID,
+  CURRENT_PRODUCT_CONSENT_ID,
+} from "@/server/consent/constants";
 
 const ORIGIN = "https://cn.mindtrace.example";
 const SECRET_KEY = new Uint8Array(32).fill(7);
@@ -297,6 +310,7 @@ function createLongTermDeps(
       ...sampleInsight(),
       status: "dismissed" as const,
     })),
+    deleteInsight: vi.fn(async () => true),
   };
 
   return {
@@ -355,6 +369,7 @@ function createPlansDeps(overrides: Partial<ChinaPlansHttpDependencies> = {}): {
         ...sampleSuggestion(),
         status: "dismissed" as const,
       })),
+      deleteSuggestion: vi.fn(async () => true),
     };
 
   return {
@@ -1181,5 +1196,447 @@ describe("P2-B China App Router routes and web-runtime composition", () => {
     );
     expect(unknownActionPlans.status).toBe(404);
     expect(mocks.fetcher).not.toHaveBeenCalled();
+  });
+
+  it("generates insight and plan suggestion drafts for 7 days of records behind cloudflared reverse proxy headers", async () => {
+    const security = createSecurity();
+    const handle = opaque();
+    const csrf = security.csrf(handle, "session");
+    const nowInstant = { seconds: FIXED_NOW_SECONDS, nanoseconds: 0 };
+
+    const sevenDayRecords: JournalSummaryRecord[] = Array.from(
+      { length: 7 },
+      (_, offset) => {
+        const date = new Date(Date.now() - offset * 24 * 60 * 60 * 1000);
+        const localDate = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Shanghai",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(date);
+        return {
+          localDate,
+          mood: 7,
+          stress: 5,
+          energy: 6,
+          sleepHours: 7,
+          sleepQuality: 7,
+          eventTags: ["work", "sleep"],
+        };
+      },
+    );
+
+    const accounts = {
+      getAccessSnapshot: vi.fn(async () => ({
+        account: {
+          adultConfirmedAt: nowInstant,
+          locale: "zh-CN" as const,
+          status: "active" as const,
+          timeZone: "Asia/Shanghai",
+        },
+        productConsent: {
+          consentId: CURRENT_PRODUCT_CONSENT_ID,
+          privacyAccepted: true,
+          privacyVersion: CONSENT_VERSIONS.privacy,
+          productBoundaryAccepted: true,
+          productBoundaryVersion: CONSENT_VERSIONS.productBoundary,
+          acceptedAt: nowInstant,
+          locale: "zh-CN" as const,
+        },
+        aiConsent: {
+          consentId: CURRENT_AI_PROCESSING_CONSENT_ID,
+          accepted: true,
+          aiProcessingVersion: CONSENT_VERSIONS.aiProcessing,
+          decidedAt: nowInstant,
+          locale: "zh-CN" as const,
+        },
+      })),
+    };
+
+    const qwenPayloads: Array<{ systemPrompt: string }> = [];
+    const insightFetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const parsed = JSON.parse(String(init?.body)) as {
+        messages: Array<{ content: string }>;
+      };
+      qwenPayloads.push({ systemPrompt: parsed.messages[0]?.content ?? "" });
+      return Response.json({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                title: "近 7 天阶段回顾草稿",
+                overview: "这份 7 天汇总看起来节奏较稳定，可作温和参考。",
+                patterns: [
+                  {
+                    title: "工作与睡眠标签较多",
+                    description: "近 7 天记录可能反映工作日节奏较为紧凑。",
+                    confidence: "low",
+                    relatedTags: ["work", "sleep"],
+                  },
+                ],
+                strengths: ["连续 7 天保持记录，积累了完整回顾基础。"],
+                watchPoints: ["压力评分处于中等水平，可继续留意休息节奏。"],
+                gentleSuggestions: [
+                  {
+                    title: "睡前短暂放松",
+                    description:
+                      "如果你愿意，可以考虑睡前预留 10 分钟安静缓冲。",
+                    riskLevel: "low",
+                    suggestedActionType: "rest",
+                  },
+                ],
+                planSuggestionRefs: [],
+              }),
+            },
+          },
+        ],
+      });
+    });
+
+    const suggestionFetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const parsed = JSON.parse(String(init?.body)) as {
+        messages: Array<{ content: string }>;
+      };
+      qwenPayloads.push({ systemPrompt: parsed.messages[0]?.content ?? "" });
+      return Response.json({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content: JSON.stringify({
+                title: "温和晚间放松小计划草稿",
+                description:
+                  "结合最近 7 天记录，如果你愿意，可以考虑安排低负担的睡前放松步骤。",
+                rationale: "近期工作与睡眠标签较多，这份草稿仅作可选参考。",
+                linkedTags: ["work", "sleep"],
+                suggestedActions: [
+                  {
+                    title: "22:30 放下手机",
+                    description: "可以考虑在休息前 10 分钟减少屏幕刺激。",
+                    linkedTags: ["sleep"],
+                    suggestedDueInDays: 2,
+                  },
+                ],
+              }),
+            },
+          },
+        ],
+      });
+    });
+
+    const journal = {
+      listSummaryRecords: vi.fn(async () => sevenDayRecords),
+    };
+
+    const insightService = new ChinaLongTermInsightService({
+      journal,
+      accounts,
+      insights: {
+        createInsightDraft: vi.fn(async (_scope, input) => ({
+          ...sampleInsight(),
+          summaryWindow: input.summaryWindow,
+          startDate: input.startDate,
+          endDate: input.endDate,
+          title: input.title,
+          overview: input.overview,
+          sourceSummarySnapshot: input.sourceSummarySnapshot,
+          metadata: input.metadata ?? {},
+        })),
+        listInsights: vi.fn(async () => []),
+        getInsight: vi.fn(async () => null),
+        transitionInsightStatus: vi.fn(async () => null),
+      },
+      provider: createChinaLongTermInsightProvider({
+        apiKey: "fictional-qwen-key",
+        baseUrl: "https://dashscope.example.test/compatible-mode/v1",
+        model: "qwen-plus",
+        fetcher: insightFetcher,
+      }),
+    });
+
+    const suggestionService = new ChinaPlanSuggestionService({
+      journal,
+      accounts,
+      plans: {
+        createSuggestionDraft: vi.fn(async (_scope, input) => ({
+          ...sampleSuggestion(),
+          summaryWindow: input.summaryWindow,
+          startDate: input.startDate,
+          endDate: input.endDate,
+          title: input.title,
+          description: input.description,
+          rationale: input.rationale,
+          metadata: input.metadata ?? {},
+        })),
+        listSuggestions: vi.fn(async () => []),
+        getSuggestion: vi.fn(async () => null),
+        acceptSuggestion: vi.fn(async () => null),
+        dismissSuggestion: vi.fn(async () => null),
+      },
+      provider: createChinaPlanSuggestionProvider({
+        apiKey: "fictional-qwen-key",
+        baseUrl: "https://dashscope.example.test/compatible-mode/v1",
+        model: "qwen-plus",
+        fetcher: suggestionFetcher,
+      }),
+    });
+
+    const insightProxiedReq = new Request(
+      "http://127.0.0.1:3000/api/cn/long-term/insights-generate",
+      {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          "x-forwarded-proto": "https",
+          "x-forwarded-host": "cn.mindtrace.example",
+          origin: ORIGIN,
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+          cookie: `${sessionCookie}=${handle}`,
+          "x-mindtrace-csrf": csrf,
+        },
+        body: JSON.stringify({ summaryWindow: 7, locale: "zh-CN" }),
+      },
+    );
+
+    const insightRes = await handleChinaLongTerm(
+      insightProxiedReq,
+      "insights-generate",
+      {
+        journal,
+        insights: insightService,
+        security,
+        access: async () => trusted,
+      },
+    );
+    expect(insightRes.status).toBe(201);
+    const insightBody = (await insightRes.json()) as {
+      data: {
+        status: string;
+        insight: { sourceSummarySnapshot: { entryCount: number } } | null;
+      };
+    };
+    expect(insightBody.data.status).toBe("generated");
+    expect(insightBody.data.insight?.sourceSummarySnapshot.entryCount).toBe(7);
+
+    // Also verify cf-visitor + loopback host cloudflared shape for plan suggestions
+    const suggestionProxiedReq = new Request(
+      "http://127.0.0.1:3000/api/cn/plans/suggestions-generate",
+      {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          "cf-visitor": '{"scheme":"https"}',
+          origin: ORIGIN,
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+          cookie: `${sessionCookie}=${handle}`,
+          "x-mindtrace-csrf": csrf,
+        },
+        body: JSON.stringify({ summaryWindow: 7, locale: "zh-CN" }),
+      },
+    );
+
+    const plansDeps = createPlansDeps({
+      security,
+      planSuggestions: suggestionService,
+    });
+    const suggestionRes = await handleChinaPlans(
+      suggestionProxiedReq,
+      "suggestions-generate",
+      plansDeps.deps,
+    );
+    expect(suggestionRes.status).toBe(201);
+    const suggestionBody = (await suggestionRes.json()) as {
+      data: { status: string; suggestion: { title: string } | null };
+    };
+    expect(suggestionBody.data.status).toBe("generated");
+    expect(suggestionBody.data.suggestion?.title).toBe(
+      "温和晚间放松小计划草稿",
+    );
+
+    expect(qwenPayloads).toHaveLength(2);
+    expect(qwenPayloads[0].systemPrompt).toContain('"gentleSuggestions"');
+    expect(qwenPayloads[1].systemPrompt).toContain('"suggestedActions"');
+
+    // Without forwarded HTTPS proof, loopback HTTP must still fail closed with 400
+    const unverifiedHttpReq = new Request(
+      "http://127.0.0.1:3000/api/cn/long-term/insights-generate",
+      {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          origin: ORIGIN,
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+          cookie: `${sessionCookie}=${handle}`,
+          "x-mindtrace-csrf": csrf,
+        },
+        body: JSON.stringify({ summaryWindow: 7, locale: "zh-CN" }),
+      },
+    );
+    const unverifiedRes = await handleChinaLongTerm(
+      unverifiedHttpReq,
+      "insights-generate",
+      {
+        journal,
+        insights: insightService,
+        security,
+        access: async () => trusted,
+      },
+    );
+    expect(unverifiedRes.status).toBe(400);
+  });
+
+  it("supports owner-scoped insights-delete and suggestions-delete with 404 on missing/unowned drafts", async () => {
+    const {
+      deps: longTermDeps,
+      security: longTermSecurity,
+      insights,
+    } = createLongTermDeps();
+    const deleteInsightRes = await handleChinaLongTerm(
+      makeSignedRequest({
+        path: "/api/cn/long-term/insights-delete",
+        body: { insightId: "insight-1" },
+        security: longTermSecurity,
+      }),
+      "insights-delete",
+      longTermDeps,
+    );
+    expect(deleteInsightRes.status).toBe(200);
+    expect(await deleteInsightRes.json()).toEqual({ data: { deleted: true } });
+    expect(insights.deleteInsight).toHaveBeenCalledWith(trusted, "insight-1");
+
+    vi.mocked(insights.deleteInsight!).mockRejectedValueOnce(
+      new ChinaLongTermInsightError("NOT_FOUND"),
+    );
+    const missingInsightRes = await handleChinaLongTerm(
+      makeSignedRequest({
+        path: "/api/cn/long-term/insights-delete",
+        body: { insightId: "other-user-insight" },
+        security: longTermSecurity,
+      }),
+      "insights-delete",
+      longTermDeps,
+    );
+    expect(missingInsightRes.status).toBe(404);
+    expect(await missingInsightRes.json()).toEqual({
+      error: { code: "NOT_FOUND" },
+    });
+
+    const {
+      deps: plansDeps,
+      security: plansSecurity,
+      planSuggestions,
+    } = createPlansDeps();
+    const deleteSuggestionRes = await handleChinaPlans(
+      makeSignedRequest({
+        path: "/api/cn/plans/suggestions-delete",
+        body: { suggestionId: "suggestion-1" },
+        security: plansSecurity,
+      }),
+      "suggestions-delete",
+      plansDeps,
+    );
+    expect(deleteSuggestionRes.status).toBe(200);
+    expect(await deleteSuggestionRes.json()).toEqual({
+      data: { deleted: true },
+    });
+    expect(planSuggestions.deleteSuggestion).toHaveBeenCalledWith(
+      trusted,
+      "suggestion-1",
+    );
+
+    vi.mocked(planSuggestions.deleteSuggestion!).mockRejectedValueOnce(
+      new ChinaPlanSuggestionError("NOT_FOUND"),
+    );
+    const missingSuggestionRes = await handleChinaPlans(
+      makeSignedRequest({
+        path: "/api/cn/plans/suggestions-delete",
+        body: { suggestionId: "other-user-suggestion" },
+        security: plansSecurity,
+      }),
+      "suggestions-delete",
+      plansDeps,
+    );
+    expect(missingSuggestionRes.status).toBe(404);
+    expect(await missingSuggestionRes.json()).toEqual({
+      error: { code: "NOT_FOUND" },
+    });
+  });
+
+  it("includes user-scoped provenStrategies in /api/cn/long-term/summary without leaking appUserId", async () => {
+    const { deps, security } = createLongTermDeps();
+    const listSuggestionOutcomeDetails = vi.fn(async () => [
+      {
+        entryId: "entry-proven-1",
+        revision: 1,
+        suggestionIndex: 0,
+        suggestion: "午饭后散步 10 分钟",
+        attempted: true,
+        helpfulnessRating: 5,
+        localDate: "2026-11-25",
+        note: "下午精力更稳定",
+        updatedAt: "2026-11-25T13:10:00.000Z",
+      },
+      {
+        entryId: "entry-proven-2",
+        revision: 1,
+        suggestionIndex: 0,
+        suggestion: "写三件感恩小事",
+        attempted: true,
+        helpfulnessRating: 2,
+        localDate: "2026-11-24",
+        note: null,
+        updatedAt: "2026-11-24T21:00:00.000Z",
+      },
+    ]);
+
+    const res = await handleChinaLongTerm(
+      makeSignedRequest({
+        path: "/api/cn/long-term/summary",
+        body: { window: 7, locale: "zh-CN" },
+        security,
+      }),
+      "summary",
+      {
+        ...deps,
+        feedback: { listSuggestionOutcomeDetails },
+      },
+    );
+
+    expect(res.status).toBe(200);
+    expect(listSuggestionOutcomeDetails).toHaveBeenCalledTimes(1);
+    expect(listSuggestionOutcomeDetails).toHaveBeenCalledWith(scope);
+
+    const text = await res.text();
+    expect(text).not.toContain(APP_USER_ID);
+    const payload = JSON.parse(text) as {
+      data: {
+        summary: {
+          provenStrategies: {
+            effective: Array<{ suggestion: string; averageRating: number }>;
+            lessEffective: Array<{ suggestion: string; averageRating: number }>;
+            totalEvaluated: number;
+          };
+        };
+        provenStrategies: {
+          effective: Array<{ suggestion: string; averageRating: number }>;
+          lessEffective: Array<{ suggestion: string; averageRating: number }>;
+          totalEvaluated: number;
+        };
+      };
+    };
+
+    expect(payload.data.provenStrategies.totalEvaluated).toBe(2);
+    expect(payload.data.provenStrategies.effective).toHaveLength(1);
+    expect(payload.data.provenStrategies.effective[0].suggestion).toBe(
+      "午饭后散步 10 分钟",
+    );
+    expect(payload.data.provenStrategies.lessEffective).toHaveLength(1);
+    expect(payload.data.summary.provenStrategies).toEqual(
+      payload.data.provenStrategies,
+    );
   });
 });

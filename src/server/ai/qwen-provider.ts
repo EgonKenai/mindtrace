@@ -9,6 +9,7 @@ import {
 } from "@/server/ai/feedback-provider-contract";
 import {
   getLongTermInsightLanguageInstruction,
+  LONG_TERM_INSIGHT_RESPONSE_JSON_SCHEMA,
   LONG_TERM_INSIGHT_SYSTEM_INSTRUCTION,
   serializeLongTermInsightProviderInput,
 } from "@/server/ai/long-term-insight-provider-contract";
@@ -20,6 +21,7 @@ import {
 } from "@/server/ai/long-term-insight-provider";
 import {
   getPlanSuggestionLanguageInstruction,
+  PLAN_SUGGESTION_RESPONSE_JSON_SCHEMA,
   PLAN_SUGGESTION_SYSTEM_INSTRUCTION,
   serializePlanSuggestionProviderInput,
 } from "@/server/ai/plan-suggestion-provider-contract";
@@ -317,6 +319,7 @@ export class QwenAiPlanSuggestionProvider implements AiPlanSuggestionProvider {
           systemInstruction: [
             PLAN_SUGGESTION_SYSTEM_INSTRUCTION,
             getPlanSuggestionLanguageInstruction(input.locale),
+            `Response JSON Schema (return one JSON object strictly matching this schema with no extra fields): ${JSON.stringify(PLAN_SUGGESTION_RESPONSE_JSON_SCHEMA)}`,
           ].join("\n"),
           userContent: serializePlanSuggestionProviderInput(input),
         },
@@ -351,6 +354,7 @@ export class QwenAiLongTermInsightProvider implements AiLongTermInsightProvider 
           systemInstruction: [
             LONG_TERM_INSIGHT_SYSTEM_INSTRUCTION,
             getLongTermInsightLanguageInstruction(input.locale),
+            `Response JSON Schema (return one JSON object strictly matching this schema with no extra fields): ${JSON.stringify(LONG_TERM_INSIGHT_RESPONSE_JSON_SCHEMA)}`,
           ].join("\n"),
           userContent: serializeLongTermInsightProviderInput(input),
         },

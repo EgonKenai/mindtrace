@@ -1,19 +1,19 @@
 export const cnPublicPages = {
-  brand: "MindTrace（中国大陆版）",
+  brand: "MindTrace",
   skipToContent: "跳至正文内容",
-  navAriaLabel: "中国大陆版公开页面导航",
+  navAriaLabel: "公开页面导航",
+  footerNavAriaLabel: "安全与隐私合规入口",
   nav: {
     safety: "安全与危机资源",
     privacy: "隐私与产品边界",
     login: "前往登录",
   },
   footerNote:
-    "本页面为中国大陆版独立公开信息页，始终免费、无需登录，不依赖账户状态、数据库或第三方分析服务。",
+    "本页面为独立公开信息页，始终免费、无需登录，不依赖账户状态、数据库或第三方分析服务。",
   safety: {
-    metaTitle: "安全与危机资源（中国大陆版）",
+    metaTitle: "安全与危机资源",
     metaDescription:
-      "MindTrace 中国大陆版免费、免登录的安全与危机支持指引及非医疗产品边界说明。",
-    eyebrow: "始终免费 · 无需登录",
+      "MindTrace 免费、免登录的安全与危机支持指引及非医疗产品边界说明。",
     title: "安全与危机资源",
     availability:
       "此页面始终免费、无需登录，不受账户状态、付费权益或功能开关限制。",
@@ -47,21 +47,20 @@ export const cnPublicPages = {
     },
     relatedHeading: "相关公开说明",
     relatedPrivacyLink: "查看隐私与产品边界说明",
-    relatedLoginLink: "返回中国大陆版登录入口",
+    relatedLoginLink: "返回登录入口",
   },
   privacy: {
-    metaTitle: "隐私与产品边界说明（中国大陆版）",
+    metaTitle: "隐私与产品边界说明",
     metaDescription:
-      "MindTrace 中国大陆版隐私保护、数据最小化、可选 AI 授权、数据导出与 30 天冷静期账户删除说明。",
-    eyebrow: "始终免费 · 无需登录",
+      "MindTrace 隐私保护、数据最小化、可选智能辅助授权、数据导出与 30 天冷静期账户删除说明。",
     title: "隐私与产品边界说明",
     availability:
-      "此页面始终免费、无需登录。以下说明仅适用于 MindTrace 中国大陆版，不替代正式上线前完成的法律文本审阅。",
+      "此页面始终免费、无需登录。以下说明适用于 MindTrace 当前服务，不替代正式上线前完成的法律文本审阅。",
     cards: {
       isolationAndBoundary: {
         id: "cn-privacy-boundary",
-        title: "双版本隔离与产品边界",
-        body: "MindTrace 中国大陆版与国际版采用独立账户与独立数据存储架构，不会根据 IP 地址或界面语言自动切换用户数据库。本产品仅面向成年人用于个人日常记录与自我反思，不提供医疗诊断、治疗、用药建议或紧急响应服务。",
+        title: "账户独立与产品边界",
+        body: "当前服务采用独立的账户与数据存储架构，不会根据 IP 地址或界面语言自动切换用户数据库。本产品仅面向成年人用于个人日常记录与自我反思，不提供医疗诊断、治疗、用药建议或紧急响应服务。",
       },
       dataMinimization: {
         id: "cn-privacy-minimization",
@@ -81,11 +80,11 @@ export const cnPublicPages = {
       analyticsDisabled: {
         id: "cn-privacy-analytics",
         title: "第三方分析与追踪状态",
-        body: "中国大陆版当前不启用 PostHog，也不进行第三方广告追踪、用户画像销售或未经同意的模型训练。访问本公开页面不会写入跟踪标识，也不会向第三方分析服务发送事件。",
+        body: "当前服务不启用 PostHog，也不进行第三方广告追踪、用户画像销售或未经同意的模型训练。访问本公开页面不会写入跟踪标识，也不会向第三方分析服务发送事件。",
       },
     },
     relatedHeading: "相关公开说明",
     relatedSafetyLink: "查看安全与危机资源",
-    relatedLoginLink: "返回中国大陆版登录入口",
+    relatedLoginLink: "返回登录入口",
   },
 } as const;

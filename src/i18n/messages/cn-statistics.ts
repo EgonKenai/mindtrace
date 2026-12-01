@@ -27,5 +27,11 @@ export const cnStatistics = {
   metric: "指标",
   none: "暂无记录",
   note: "变化仅反映已记录的数据，不代表原因或健康结论；未记录的日期不计入平均值。",
+  chart: {
+    title: "情绪、压力与精力趋势图",
+    ariaLabel: "最近周期内心情、压力与精力评分变化折线图",
+    empty: "当前周期暂无可绘制的趋势数据，完成记录后这里会展示变化曲线。",
+    yAxisHint: "评分（1–10）",
+  },
   today: "记录今天",
 } as const;

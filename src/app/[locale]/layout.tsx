@@ -11,6 +11,7 @@ import {
   isGlobalAnalyticsMarket,
 } from "@/features/analytics/server-config";
 
+import { GlobalThemeSync } from "@/components/global-theme";
 import { SiteHeader } from "@/components/site-header";
 import { isSupportedLocale, type AppLocale } from "@/i18n/config";
 import { getMessages } from "@/i18n/messages";
@@ -64,7 +65,8 @@ export default async function LocaleLayout({
   const analytics = analyticsConfig();
 
   return (
-    <>
+    <div className="global-shell" data-global-root="true">
+      <GlobalThemeSync />
       <SiteHeader
         locale={appLocale}
         publicDemo={(await headers()).get("x-mindtrace-public-demo") === "true"}
@@ -84,6 +86,6 @@ export default async function LocaleLayout({
         </section>
       )}
       {children}
-    </>
+    </div>
   );
 }

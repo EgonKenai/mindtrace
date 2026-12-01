@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 
-import { getMarketConfig } from "@/config/market";
+import { resolveRootRedirectPath } from "@/server/root-redirect";
 
-export default function RootPage() {
-  redirect(`/${getMarketConfig().defaultLocale}`);
+export const dynamic = "force-dynamic";
+
+export default async function RootPage() {
+  redirect(await resolveRootRedirectPath());
 }

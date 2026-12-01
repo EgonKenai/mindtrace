@@ -5,6 +5,7 @@ import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 import {
   ChinaAuthError,
   cookie,
+  matchesChinaRequestOrigin,
   sessionCookie,
   type ChinaRequestSecurity,
 } from "@/server/auth/china/security";
@@ -337,13 +338,7 @@ export async function chinaAccountExportRoute(
   if (!runtime?.export) {
     return jsonErrorResponse("NOT_FOUND", 404);
   }
-  let requestOrigin: string;
-  try {
-    requestOrigin = new URL(request.url).origin;
-  } catch {
-    return jsonErrorResponse("INVALID_REQUEST", 400);
-  }
-  if (requestOrigin !== runtime.origin) {
+  if (!matchesChinaRequestOrigin(request, runtime.origin)) {
     return jsonErrorResponse("INVALID_REQUEST", 400);
   }
 

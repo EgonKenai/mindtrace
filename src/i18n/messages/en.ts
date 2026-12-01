@@ -337,16 +337,19 @@ export const en = {
       noteSectionBody:
         "Add a short note about what happened, or save without one.",
       moodLabel: "Mood",
-      moodHint: "1 means very low, 10 means very good.",
+      moodHint: "1–10 scale: 1 = low, 10 = upbeat (higher = better mood).",
       stressLabel: "Stress",
-      stressHint: "1 means very low, 10 means very high.",
+      stressHint: "1–10 scale: 1 = relaxed, 10 = tense (higher = more stress).",
       energyLabel: "Energy",
-      energyHint: "1 means very low, 10 means very high.",
+      energyHint:
+        "1–10 scale: 1 = drained, 10 = energized (higher = more energy).",
       sleepHoursLabel: "Sleep hours",
-      sleepHoursHint: "Enter 0 to 24 hours. Decimals are allowed.",
+      sleepHoursHint:
+        "Actual hours slept last night, 0–24 (decimals allowed, e.g. 7.5).",
       hoursUnit: "hours",
       sleepQualityLabel: "Sleep quality",
-      sleepQualityHint: "1 means very poor, 10 means very good.",
+      sleepQualityHint:
+        "1–10 scale: 1 = poor, 10 = restful (higher = better sleep).",
       eventTagsLabel: "Life events",
       eventTagsHint: "Choose 1 to 5 relevant tags.",
       noteLabel: "Additional note",
@@ -409,6 +412,18 @@ export const en = {
       errorTitle: "Could not load history",
       noMore: "All entries are shown.",
       noteEmpty: "No note",
+      calendar: {
+        heading: "Entry calendar",
+        prevMonth: "Prev",
+        nextMonth: "Next",
+        weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const,
+        hasEntry: "Recorded",
+        noEntry: "No entry",
+        selectedDayHeading: "Entries on this day",
+        entriesCount: (count: number) =>
+          `${count} ${count === 1 ? "entry" : "entries"}`,
+        viewDetail: "View detail",
+      },
     },
     detail: {
       eyebrow: "Entry detail",
@@ -478,6 +493,14 @@ export const en = {
     table: {
       date: "Local date",
       entryCount: "Entries",
+    },
+    lineChart: {
+      title: "Mood, stress, and energy trend lines",
+      yAxisHint: "1–10 scale",
+      ariaLabel:
+        "Recent 7-day multi-metric line chart for mood, stress, and energy",
+      pointTooltip: (date: string, metric: string, value: string) =>
+        `${date} ${metric}: ${value}`,
     },
   },
   longTerm: {
@@ -725,6 +748,19 @@ export const en = {
     feedbackBody:
       "We are improving MindTrace and would like to understand which features help you most and what you would like us to improve next.",
     feedbackAction: "Share feedback",
+    theme: {
+      title: "Appearance theme",
+      description:
+        "Choose the accent color that feels most comfortable. Your preference is saved in this browser and adapts to both light and dark modes.",
+      groupLabel: "Choose an appearance theme",
+      options: {
+        forest: "Forest Green",
+        ocean: "Ocean Blue",
+        amber: "Warm Amber",
+        lavender: "Dusk Lavender",
+        slate: "Minimal Slate",
+      },
+    },
   },
   boundary: {
     title: "Product boundary",

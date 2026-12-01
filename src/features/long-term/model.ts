@@ -46,6 +46,54 @@ export interface LongTermSummaryTag {
   tag: JournalEventTagId;
 }
 
+export interface LongTermEventAttribution {
+  readonly count: number;
+  readonly energyAverage: number;
+  readonly energyDelta: number;
+  readonly moodAverage: number;
+  readonly moodDelta: number;
+  readonly stressAverage: number;
+  readonly stressDelta: number;
+  readonly tag: JournalEventTagId;
+}
+
+export interface LongTermSleepComparison {
+  readonly energyDelta: number;
+  readonly insufficientCount: number;
+  readonly insufficientEnergyAverage: number;
+  readonly insufficientMoodAverage: number;
+  readonly moodDelta: number;
+  readonly sufficientCount: number;
+  readonly sufficientEnergyAverage: number;
+  readonly sufficientMoodAverage: number;
+  readonly thresholdHours: number;
+}
+
+export interface LongTermPatternDiscovery {
+  readonly baseEnergy: number | null;
+  readonly baseMood: number | null;
+  readonly baseStress: number | null;
+  readonly eventAttributions: readonly LongTermEventAttribution[];
+  readonly sleepComparison: LongTermSleepComparison | null;
+}
+
+export interface LongTermProvenStrategyItem {
+  readonly suggestion: string;
+  readonly attemptCount: number;
+  readonly averageRating: number;
+  readonly latestRating: number;
+  readonly latestEntryId: string;
+  readonly latestLocalDate: string;
+  readonly latestUpdatedAt: string;
+  readonly latestNote: string | null;
+}
+
+export interface LongTermProvenStrategies {
+  readonly effective: readonly LongTermProvenStrategyItem[];
+  readonly lessEffective: readonly LongTermProvenStrategyItem[];
+  readonly totalEvaluated: number;
+}
+
 export interface LongTermSummary {
   endDate: string;
   energyAverage: number | null;
@@ -55,6 +103,8 @@ export interface LongTermSummary {
   moodAverage: number | null;
   mostCommonTags: LongTermSummaryTag[];
   notablePatterns: string[];
+  patternDiscovery?: LongTermPatternDiscovery;
+  provenStrategies?: LongTermProvenStrategies;
   schemaVersion: 1;
   sleepAverage: number | null;
   sleepQualityAverage: number | null;

@@ -151,7 +151,13 @@ it("complete mock request flow stays within China namespace; consent uses verifi
     locale: "zh-CN",
   };
   expect(await chinaPageAccess("onboarding", handle)).toMatchObject({
-    to: "/cn/auth/overview",
+    to: "/cn/auth/today",
+  });
+  expect(await chinaPageAccess("login", handle)).toMatchObject({
+    to: "/cn/auth/today",
+  });
+  expect(await chinaPageAccess("register", handle)).toMatchObject({
+    to: "/cn/auth/today",
   });
   expect(await chinaPageAccess("overview", handle)).toMatchObject({
     kind: "allowed",

@@ -268,4 +268,18 @@ export class PostgresLongTermInsightsRepository {
       return mapInsightRow(updated.rows[0], owner);
     });
   }
+
+  async deleteInsight(scope: UserScope, insightId: string): Promise<boolean> {
+    const owner = parseRepositoryData(userScopeSchema, scope);
+    const id = parseRepositoryData(resourceIdSchema, insightId);
+
+    return this.transactions.runActive(owner, async (tx) => {
+      const result = await tx.query(
+        `DELETE FROM mindtrace.long_term_insights
+         WHERE app_user_id = $1 AND insight_id = $2`,
+        [owner.appUserId, id],
+      );
+      return (result.rowCount ?? 0) === 1;
+    });
+  }
 }

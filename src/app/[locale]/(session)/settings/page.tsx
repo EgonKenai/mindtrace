@@ -4,6 +4,7 @@ import {
 } from "@/features/analytics/server-config";
 import Link from "next/link";
 
+import { GlobalThemeSelector } from "@/components/global-theme";
 import { feedbackSurveyUrl, getMarketConfig } from "@/config/market";
 import { LogoutButton } from "@/features/auth/components/logout-button";
 import type { AppLocale } from "@/i18n/config";
@@ -75,6 +76,7 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
         )}
         <LogoutButton />
       </section>
+      <GlobalThemeSelector />
       {market.feedbackSurveyEnabled && (
         <section
           className="home-info-card settings-feedback-card"

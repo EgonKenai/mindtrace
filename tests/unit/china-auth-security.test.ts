@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { readChinaAuthJson } from "@/server/auth/china/body";
 import { PostgresEmailRateLimiter } from "@/server/auth/china/rate-limiter";
-import { ChinaRequestSecurity } from "@/server/auth/china/security";
+import {
+  ChinaRequestSecurity,
+  inspectChinaRequestOrigin,
+  matchesChinaRequestOrigin,
+  resolveChinaRequestOrigin,
+} from "@/server/auth/china/security";
 import type { AuthSql } from "@/server/auth/storage/model";
 import { chinaConfig, chinaFixture, origin } from "../fixtures/china-auth";
 afterEach(() => vi.useRealTimers());
@@ -138,4 +143,255 @@ it("preserves immutable migrations and does not mount isolated handlers in live 
     const text = readFileSync(path, "utf8");
     expect(text).not.toContain("auth/china");
   }
+});
+
+it("resolves direct HTTPS and TLS-terminating reverse proxy origins while failing closed", async () => {
+  const expectedHost = new URL(origin).host;
+  const security = new ChinaRequestSecurity(
+    origin,
+    "fictional",
+    randomBytes(32),
+  );
+
+  // Direct HTTPS matches
+  const directReq = new Request(`${origin}/api/cn/auth/begin`, {
+    method: "POST",
+    headers: {
+      origin,
+      "sec-fetch-site": "same-origin",
+    },
+  });
+  expect(resolveChinaRequestOrigin(directReq, origin)).toBe(origin);
+  expect(matchesChinaRequestOrigin(directReq, origin)).toBe(true);
+  expect(() => security.requireOrigin(directReq)).not.toThrow();
+
+  // Reverse proxy HTTP -> localhost with x-forwarded-proto + x-forwarded-host
+  const proxyForwardedHostReq = new Request(
+    "http://127.0.0.1:3000/api/cn/auth/begin",
+    {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": expectedHost,
+      },
+    },
+  );
+  expect(resolveChinaRequestOrigin(proxyForwardedHostReq, origin)).toBe(origin);
+  expect(() => security.requireOrigin(proxyForwardedHostReq)).not.toThrow();
+
+  // Reverse proxy HTTP with preserved Host header (e.g. cloudflared) and no x-forwarded-host
+  const proxyHostHeaderReq = new Request(
+    `http://${expectedHost}/api/cn/auth/begin`,
+    {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "HTTPS",
+        host: expectedHost,
+      },
+    },
+  );
+  expect(resolveChinaRequestOrigin(proxyHostHeaderReq, origin)).toBe(origin);
+  expect(() => security.requireOrigin(proxyHostHeaderReq)).not.toThrow();
+
+  // Cloudflare tunnel with cf-visitor JSON and loopback Host (127.0.0.1:3000)
+  const cloudflaredLoopbackReq = new Request(
+    "http://127.0.0.1:3000/api/cn/auth/begin",
+    {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "cf-visitor": '{"scheme":"https"}',
+        host: "127.0.0.1:3000",
+      },
+    },
+  );
+  expect(resolveChinaRequestOrigin(cloudflaredLoopbackReq, origin)).toBe(
+    origin,
+  );
+  expect(() => security.requireOrigin(cloudflaredLoopbackReq)).not.toThrow();
+
+  // Next.js standalone reconstructing https://127.0.0.1:3000 with loopback x-forwarded-host
+  const nextStandaloneLoopbackHttpsReq = new Request(
+    "https://127.0.0.1:3000/api/cn/auth/begin",
+    {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "127.0.0.1:3000",
+        host: "127.0.0.1:3000",
+      },
+    },
+  );
+  expect(
+    resolveChinaRequestOrigin(nextStandaloneLoopbackHttpsReq, origin),
+  ).toBe(origin);
+  expect(() =>
+    security.requireOrigin(nextStandaloneLoopbackHttpsReq),
+  ).not.toThrow();
+
+  // Diagnostic output reports structured rejectReason without leaking secrets
+  const diag = inspectChinaRequestOrigin(
+    new Request("https://evil.invalid/api/cn/auth/begin", {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": expectedHost,
+      },
+    }),
+    origin,
+  );
+  expect(diag.matched).toBe(false);
+  expect(diag.rejectReason).toBe("non_loopback_https_mismatch");
+  expect(diag.requestUrlOrigin).toBe("https://evil.invalid");
+  expect(diag.hasXForwardedProto).toBe(true);
+  expect(diag.hasXForwardedHost).toBe(true);
+
+  // End-to-end auth begin handler accepts both forwarded-host and cloudflared loopback requests
+  const f = chinaFixture();
+  const beginRes = await f.handlers.begin(proxyForwardedHostReq);
+  expect(beginRes.status).toBe(200);
+  const cfBeginRes = await f.handlers.begin(cloudflaredLoopbackReq);
+  expect(cfBeginRes.status).toBe(200);
+
+  // Fail closed on missing/invalid/spoofed proxy headers or mismatched HTTPS origin
+  const rejectedRequests: Request[] = [
+    // Plain HTTP without x-forwarded-proto or cf-visitor
+    new Request(`http://${expectedHost}/api/cn/auth/begin`, {
+      method: "POST",
+      headers: { origin, "sec-fetch-site": "same-origin", host: expectedHost },
+    }),
+    // Explicit x-forwarded-proto: http must NOT fall back to cf-visitor
+    new Request("http://127.0.0.1:3000/api/cn/auth/begin", {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "http",
+        "cf-visitor": '{"scheme":"https"}',
+        host: "127.0.0.1:3000",
+      },
+    }),
+    // cf-visitor with non-https scheme or extra keys
+    new Request("http://127.0.0.1:3000/api/cn/auth/begin", {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "cf-visitor": '{"scheme":"http"}',
+        host: "127.0.0.1:3000",
+      },
+    }),
+    // Loopback proxy without Origin/Sec-Fetch-Site proof
+    new Request("http://127.0.0.1:3000/api/cn/auth/begin", {
+      method: "POST",
+      headers: {
+        "cf-visitor": '{"scheme":"https"}',
+        host: "127.0.0.1:3000",
+      },
+    }),
+    // Non-loopback foreign Host with cf-visitor must still be rejected
+    new Request("http://127.0.0.1:3000/api/cn/auth/begin", {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "cf-visitor": '{"scheme":"https"}',
+        host: "evil.invalid",
+      },
+    }),
+    // Multi-value x-forwarded-proto
+    new Request("http://127.0.0.1:3000/api/cn/auth/begin", {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "https, http",
+        "x-forwarded-host": expectedHost,
+      },
+    }),
+    // Multi-value x-forwarded-host
+    new Request("http://127.0.0.1:3000/api/cn/auth/begin", {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": `evil.invalid, ${expectedHost}`,
+      },
+    }),
+    // Mismatched x-forwarded-host must NOT fall back to host header
+    new Request("http://127.0.0.1:3000/api/cn/auth/begin", {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "evil.invalid",
+        host: expectedHost,
+      },
+    }),
+    // Host injection attempt with path/userinfo
+    new Request("http://127.0.0.1:3000/api/cn/auth/begin", {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": `user@${expectedHost}`,
+      },
+    }),
+    // Mismatched HTTPS origin must NOT be overridden by x-forwarded-host
+    new Request("https://evil.invalid/api/cn/auth/begin", {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": expectedHost,
+      },
+    }),
+  ];
+
+  for (const badReq of rejectedRequests) {
+    expect(resolveChinaRequestOrigin(badReq, origin)).toBeNull();
+    expect(matchesChinaRequestOrigin(badReq, origin)).toBe(false);
+    expect(() => security.requireOrigin(badReq)).toThrow("INVALID");
+  }
+
+  // CSRF headers remain strictly enforced even when reverse proxy headers match
+  const missingOriginHeader = new Request(
+    "http://127.0.0.1:3000/api/cn/auth/begin",
+    {
+      method: "POST",
+      headers: {
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": expectedHost,
+      },
+    },
+  );
+  expect(() => security.requireOrigin(missingOriginHeader)).toThrow("INVALID");
+
+  const crossSiteFetch = new Request(
+    "http://127.0.0.1:3000/api/cn/auth/begin",
+    {
+      method: "POST",
+      headers: {
+        origin,
+        "sec-fetch-site": "cross-site",
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": expectedHost,
+      },
+    },
+  );
+  expect(() => security.requireOrigin(crossSiteFetch)).toThrow("INVALID");
 });

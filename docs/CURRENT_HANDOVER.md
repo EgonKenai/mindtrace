@@ -1,36 +1,39 @@
-# MindTrace 实时断点交接（2026-11-27）
+# MindTrace 实时断点交接（2026-12-01）
 
 ## 1. 当前进度
 
-- **P1 基线与全部 P2 阶段（P2-A / P2-B / P2-C / P2-D）均已正式闭环**：
-  - **P2-A / P2-B / P2-C**：固定 V2 集群 `55433` 已完成 `0001–0009` 实库升级与 `-Verify0009` 全部 6 角色/RLS/导出/级联删除核验并干净停库。
-  - **P2-D（本轮正式关闭）**：中国大陆版独立免登录公开页 `/cn/safety` 与 `/cn/privacy`、简体中文边界文案、内部安全/隐私入口接线、离线单测及本机真实浏览器 Playwright 360/768/1280px 键盘无障碍回归全部通过。
-- **当前阶段状态**：**等待生产部署环境与上线前人工确认**（进入红灯区前置准备阶段，暂停一切未经授权的云端/实库/生产改动）。
+- **P1 基线、全部 P2 阶段、`/cn/*` 5 套主题配色与国际版 `/[locale]/*` 第一批纯前端 UI 升级均已闭环**。
+- **本轮（绿灯区：国际版 `/[locale]/*` 第二批纯前端 UI 升级）已完成**：
+  - **历史页月历绿点视图**（`src/features/journal/components/journal-history.tsx`）：新增 `GlobalHistoryCalendar` 及日期网格辅助函数，支持上一月/下一月切换、单行不换行适配 360px 手机端；有记录日期下方显示主题高亮圆点（随 5 套主题与浅/深色自适应），无记录日期显示灰点；点击有记录日期展示当日条目摘要并可直接跳转至 `/[locale]/entries/[id]` 详情页，完整保留原有分页加载与双语（`zh-CN` / `en`）文案。
+  - **趋势页纯离线响应式 SVG 折线图**（`src/features/trends/components/trend-metric-chart.tsx` / `trends-dashboard.tsx`）：新增 `TrendMultiLineChart` 并在趋势页**默认展开**展示心情、压力、精力三条曲线与图例，零外部依赖、按缺失日期断线不补零、适配浅色/夜间与 5 套 `.global-shell` 主题色，下方完整保留原有摘要卡片与数据表格/展开详情。
 
-## 2. 本步改动（仅更新交接文档，1 个文件）
+## 2. 本步改动（7 个代码/测试文件 + 本交接文档）
 
-- `docs/CURRENT_HANDOVER.md`（更新）：记录本机 `tests/e2e/cn-public-pages.spec.ts` 通过结果，正式关闭 P2-D 与全部 P2 阶段，切换断点至「等待生产部署环境与上线前人工确认」。
+- `src/features/journal/components/journal-history.tsx`：新增 `GlobalHistoryCalendar`、月历切换/网格辅助函数，并与原有列表/分页联动。
+- `src/features/trends/components/trend-metric-chart.tsx`：新增纯离线响应式 SVG 多指标折线图组件 `TrendMultiLineChart`。
+- `src/features/trends/components/trends-dashboard.tsx`：默认展开挂载 `TrendMultiLineChart`，保留下方摘要与数据表。
+- `src/i18n/messages/zh-CN.ts`、`src/i18n/messages/en.ts`：补齐历史月历（`journal.history.calendar`）与趋势折线图（`trends.lineChart`）双语文案。
+- `src/app/globals.css`：严格在 `.global-shell` 作用域内新增月历绿点/灰点、360px 单行标题、SVG 折线图与 5 套主题浅/深色变量样式（位于 `/cn/*` 样式段之前，零干扰国内版）。
+- `tests/unit/global-theme-styles.test.ts`：补充历史月历（跨年切换、双语绿点/灰点、详情跳转链接、360px 不换行 CSS）与趋势 SVG 折线图（双语渲染、缺失日断线、空态处理、默认展开）单测。
+- `docs/CURRENT_HANDOVER.md`：更新断点交接。
 
 ## 3. 验证状态（严格分层）
 
-- **已通过（真实 V2 本地隔离集群，历史实库证据）**：`-UpgradeTo0009`（`.tmp/postgres-v2-db8b92084d444b88bce4fc49300a9050/result.json`）与 `-Verify0009`（`.tmp/postgres-v2-e0cdf87e6c6e406eb4c931b309869547/result.json`），均 `passed: true`、`stopped: true`。
-- **已通过（本机真实浏览器 Playwright 回归，无数据库/无登录/无 PostHog）**：`npx playwright test tests/e2e/cn-public-pages.spec.ts`（**1 passed, 29.8s**，覆盖 360/768/1280px 零横向溢出、44px 焦点目标、Tab/Enter 键盘无障碍与零 PostHog/API 请求）。
-- **已通过（纯离线静态与单测）**：`prettier --check`、`eslint --max-warnings=0`、`tsc --noEmit`；P2-D/P2-C/P2-B 与中国大陆版隔离单测全部通过。
-- **未执行（上线前待安排）**：非生产 CloudBase 隔离环境删除协议实测（P1-C Step 6B `DeleteUsers` / `DescribeUserList`）、真实 Qwen API 授权验收、生产 PostgreSQL/云端环境部署与自检、全量 `npm test`。
+- **已通过（纯离线静态检查与单元测试）**：
+  - `prettier --write`（7 个改动文件全部格式通过）
+  - `eslint --max-warnings=0`（0 warning / 0 error）
+  - `tsc --noEmit`（0 错误）
+  - `vitest run tests/unit/global-theme-styles.test.ts tests/unit/cn-auth-styles.test.ts`：2 个文件、18/18 用例全部通过（国际版 8/8 + 国内版 10/10，国内版零回归）
+- **未执行**：真实浏览器预览实测（`/[locale]/history` 月历 360px 与 `/[locale]/trends` SVG 折线图在浅色/夜间与 5 套主题下的交互效果）、`next build`、真实 Firebase / PostgreSQL / CloudBase / Qwen 验收。
 
 ## 4. 证据与阻断
 
-- P2-C 闭环证据（只读保留）：`.tmp/postgres-v2-db8b92084d444b88bce4fc49300a9050/result.json`、`.tmp/postgres-v2-e0cdf87e6c6e406eb4c931b309869547/result.json`。
-- `0001–0009` SQL 零改动；PostHog 保持 `POSTHOG_ENABLED=false`、`POSTHOG_PROJECT_KEY` 为空；公开安全页零未核验热线号码。
-- **上线前人工确认与阻断清单**：
-  1. 准备中国大陆版非生产/生产部署环境（HTTPS `APP_ORIGIN`、PostgreSQL 16 + TLS、受信任代理策略与分离的 Web/Worker 凭据域）。
-  2. 完成 P1-C Step 6B 非生产 CloudBase 删除实测与完成审计 TTL / tombstone 策略拍板。
-  3. 人工审阅公开隐私/同意文案，并按 `docs/SAFETY.md` §9 人工核验危机资源热线与复核周期后再决定是否补充具体号码。
+- 本轮纯离线前端修改，严格未改动 `/cn/*`、`src/features/china-*`、数据库迁移 `0001–0009`、Firebase/Firestore 业务逻辑、固定 V2 集群 `55433` 或任何凭据；PostHog 保持关闭。
 
 ## 5. 下一步执行指令（自包含）
 
-- **唯一目标**：待用户备妥非生产/生产部署环境并明确指定下一红灯区单步目标（如：P1-C Step 6B CloudBase 隔离删除实测、真实 Qwen 授权冒烟，或生产环境运行态自检 `scripts/check-china-web-runtime.ts`）后，先按 `开发规范.md` 第 5.3 节说明操作对象、影响、是否修改数据、回滚风险与预计费用并获书面授权，再单步执行。
-- **所属区域**：**红灯区前置等待（未获明确授权禁止执行任何真实数据库、云端 API、凭据或生产配置操作）**。
-- **涉及文件路径**：无自动修改目标；待用户确认后仅触达对应单步脚本与文档。
-- **禁止事项**：未获明确授权严禁启动固定 V2 集群 `55433`、执行迁移、读取/解密凭据、调用真实 Qwen/CloudBase/Firebase、启用 PostHog 或修改国际版 `/[locale]/` 逻辑。
-- **完成标准**：用户确认上线前人工核验项与目标环境后，按单步授权流程开启下一阶段。
+- **唯一目标**：由用户在本地启动预览，实测国际版 `/[locale]/settings`（5 套主题切页无闪烁）、`/[locale]/today`（夜间高对比度与评分方向提示）、`/[locale]/history`（月历绿点/灰点与 360px 单行头部）及 `/[locale]/trends`（默认展开 SVG 多指标折线图），并按反馈决定是否进入下一轮优化或部署。
+- **所属区域**：**等待用户实测反馈**。
+- **涉及文件路径**：无自动修改目标。
+- **禁止事项**：未获明确授权严禁启动固定 V2 集群 `55433`、修改迁移 `0001–0009`、读取/解密凭据、调用真实 Firebase / CloudBase / Qwen API 或改动 `/cn/*`。
+- **完成标准**：用户确认国际版浅色/夜间模式、5 套主题、历史月历与趋势折线图在桌面端与 360px 移动端均表现清晰流畅。

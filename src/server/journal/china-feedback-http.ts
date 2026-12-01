@@ -4,6 +4,7 @@ import { suggestionOutcomeUpsertInputSchema } from "@/lib/validation/feedback-ou
 import {
   ChinaAuthError,
   cookie,
+  matchesChinaRequestOrigin,
   sessionCookie,
   type ChinaRequestSecurity,
 } from "@/server/auth/china/security";
@@ -75,13 +76,7 @@ function verifyOutcomeRequest(
   request: Request,
   security: ChinaRequestSecurity,
 ): string {
-  let parsedUrl: URL;
-  try {
-    parsedUrl = new URL(request.url);
-  } catch {
-    throw new OutcomeHttpError("INVALID_REQUEST");
-  }
-  if (parsedUrl.origin !== security.origin) {
+  if (!matchesChinaRequestOrigin(request, security.origin)) {
     throw new OutcomeHttpError("INVALID_REQUEST");
   }
 
@@ -115,7 +110,7 @@ function verifyOutcomeRequest(
       security.verify(request, handle, "session");
     } else {
       // Browsers omit the Origin header on same-origin GET requests; we already
-      // verified URL origin, Sec-Fetch-Site, and any explicit Origin header above.
+      // verified effective origin, Sec-Fetch-Site, and any explicit Origin header above.
       const verifyHeaders = new Headers(request.headers);
       if (!verifyHeaders.has("origin")) {
         verifyHeaders.set("origin", security.origin);

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ChinaPublicHeaderNav } from "@/features/china-public/nav";
+import { ChinaThemeSync } from "@/features/china-public/theme";
 import { cnPublicPages as t } from "@/i18n/messages/cn-public-pages";
 
 export const metadata: Metadata = {
@@ -13,6 +15,7 @@ export default function ChinaPublicPrivacyPage() {
 
   return (
     <div lang="zh-CN" className="cn-public-root">
+      <ChinaThemeSync />
       <a className="cn-public-skip-link" href="#cn-privacy-main">
         {t.skipToContent}
       </a>
@@ -20,13 +23,7 @@ export default function ChinaPublicPrivacyPage() {
       <header className="cn-public-header">
         <div className="cn-public-header-inner">
           <strong className="cn-public-brand">{t.brand}</strong>
-          <nav className="cn-public-nav" aria-label={t.navAriaLabel}>
-            <Link href="/cn/safety">{t.nav.safety}</Link>
-            <Link href="/cn/privacy" aria-current="page">
-              {t.nav.privacy}
-            </Link>
-            <Link href="/cn/auth/login">{t.nav.login}</Link>
-          </nav>
+          <ChinaPublicHeaderNav currentPath="/cn/privacy" />
         </div>
       </header>
 
@@ -36,7 +33,6 @@ export default function ChinaPublicPrivacyPage() {
         className="page-shell cn-public-shell"
       >
         <div className="content-heading cn-public-heading">
-          <p className="cn-public-eyebrow">{privacy.eyebrow}</p>
           <h1>{privacy.title}</h1>
           <p>{privacy.availability}</p>
         </div>
@@ -112,6 +108,16 @@ export default function ChinaPublicPrivacyPage() {
       <footer className="cn-public-footer">
         <div className="cn-public-footer-inner">
           <p>{t.footerNote}</p>
+          <nav
+            className="cn-public-footer-links"
+            aria-label={t.footerNavAriaLabel}
+          >
+            <Link href="/cn/safety">{t.nav.safety}</Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/cn/privacy" aria-current="page">
+              {t.nav.privacy}
+            </Link>
+          </nav>
         </div>
       </footer>
     </div>

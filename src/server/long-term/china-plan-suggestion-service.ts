@@ -78,7 +78,8 @@ export interface ChinaPlanSuggestionServiceDependencies {
     | "getSuggestion"
     | "acceptSuggestion"
     | "dismissSuggestion"
-  >;
+  > &
+    Partial<Pick<PostgresPlansRepository, "deleteSuggestion">>;
   readonly provider?:
     | ChinaPlanSuggestionProvider
     | (AiPlanSuggestionProvider & { readonly modelVersion?: string });
@@ -182,7 +183,8 @@ export class ChinaPlanSuggestionService {
     | "getSuggestion"
     | "acceptSuggestion"
     | "dismissSuggestion"
-  >;
+  > &
+    Partial<Pick<PostgresPlansRepository, "deleteSuggestion">>;
   private readonly provider: AiPlanSuggestionProvider & {
     readonly modelVersion?: string;
   };
@@ -375,5 +377,21 @@ export class ChinaPlanSuggestionService {
       throw new ChinaPlanSuggestionError("NOT_FOUND");
     }
     return dismissed;
+  }
+
+  async deleteSuggestion(
+    trusted: JournalContext,
+    suggestionId: string,
+  ): Promise<boolean> {
+    const scope = userScopeSchema.parse(trusted.scope);
+    await this.requireProductAccess(scope);
+    if (!this.plans.deleteSuggestion) {
+      throw new ChinaPlanSuggestionError("NOT_FOUND");
+    }
+    const deleted = await this.plans.deleteSuggestion(scope, suggestionId);
+    if (!deleted) {
+      throw new ChinaPlanSuggestionError("NOT_FOUND");
+    }
+    return true;
   }
 }

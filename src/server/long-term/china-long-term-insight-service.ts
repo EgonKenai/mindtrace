@@ -75,7 +75,8 @@ export interface ChinaLongTermInsightServiceDependencies {
     | "listInsights"
     | "getInsight"
     | "transitionInsightStatus"
-  >;
+  > &
+    Partial<Pick<PostgresLongTermInsightsRepository, "deleteInsight">>;
   readonly provider?:
     | ChinaLongTermInsightProvider
     | (AiLongTermInsightProvider & { readonly modelVersion?: string });
@@ -179,7 +180,8 @@ export class ChinaLongTermInsightService {
     | "listInsights"
     | "getInsight"
     | "transitionInsightStatus"
-  >;
+  > &
+    Partial<Pick<PostgresLongTermInsightsRepository, "deleteInsight">>;
   private readonly provider: AiLongTermInsightProvider & {
     readonly modelVersion?: string;
   };
@@ -370,5 +372,21 @@ export class ChinaLongTermInsightService {
       throw new ChinaLongTermInsightError("NOT_FOUND");
     }
     return updated;
+  }
+
+  async deleteInsight(
+    trusted: JournalContext,
+    insightId: string,
+  ): Promise<boolean> {
+    const scope = userScopeSchema.parse(trusted.scope);
+    await this.requireProductAccess(scope);
+    if (!this.insights.deleteInsight) {
+      throw new ChinaLongTermInsightError("NOT_FOUND");
+    }
+    const deleted = await this.insights.deleteInsight(scope, insightId);
+    if (!deleted) {
+      throw new ChinaLongTermInsightError("NOT_FOUND");
+    }
+    return true;
   }
 }

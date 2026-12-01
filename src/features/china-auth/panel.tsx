@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { cnAuth as t } from "@/i18n/messages/cn-auth";
+import { clearChinaNavState } from "@/features/china-public/nav";
+import { ChinaThemeSelector } from "@/features/china-public/theme";
 
 export type ChinaDeletionTaskState =
   | "requested"
@@ -527,6 +529,8 @@ export function ChinaAuthPanel({
   const router = useRouter(),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
+    [email, setEmail] = useState(""),
+    [code, setCode] = useState(""),
     [challenge, setChallenge] = useState(""),
     [csrf, setCsrf] = useState("");
   async function api(action: string, body?: unknown, token?: string) {
@@ -551,12 +555,13 @@ export function ChinaAuthPanel({
     try {
       if (mode === "login" || mode === "register") {
         if (!challenge) {
+          const submittedEmail = email.trim();
           const initial = await api("begin");
           setCsrf(initial.csrf);
           const sent = await api(
             "send",
             {
-              email: data.get("email"),
+              email: submittedEmail,
               intent: mode === "register" ? "signup" : "signin",
               defaults: {
                 locale: "zh-CN",
@@ -567,15 +572,15 @@ export function ChinaAuthPanel({
             },
             initial.csrf,
           );
+          setEmail(submittedEmail);
+          setCode("");
           setChallenge(sent.challenge);
           setMessage(t.sent);
         } else {
-          await api("verify", { challenge, code: data.get("code") }, csrf);
+          await api("verify", { challenge, code: code.trim() }, csrf);
           const state = await api("session");
           router.replace(
-            state.hasProductAccess
-              ? "/cn/auth/overview"
-              : "/cn/auth/onboarding",
+            state.hasProductAccess ? "/cn/auth/today" : "/cn/auth/onboarding",
           );
           router.refresh();
         }
@@ -595,7 +600,7 @@ export function ChinaAuthPanel({
           },
           state.csrf,
         );
-        router.replace("/cn/auth/overview");
+        router.replace("/cn/auth/today");
         router.refresh();
       }
     } catch (error) {
@@ -607,6 +612,7 @@ export function ChinaAuthPanel({
       if (mode === "login" || mode === "register") {
         setChallenge("");
         setCsrf("");
+        setCode("");
       }
     } finally {
       setBusy(false);
@@ -618,6 +624,7 @@ export function ChinaAuthPanel({
     try {
       const state = await api("session");
       await api("logout", undefined, state.csrf);
+      clearChinaNavState();
       router.replace("/cn/auth/login");
       router.refresh();
     } catch {
@@ -636,6 +643,7 @@ export function ChinaAuthPanel({
           <button disabled={busy} onClick={logout}>
             {t.logout}
           </button>
+          <ChinaThemeSelector />
           <ChinaAccountExportSection />
           <ChinaAccountDeletionSection />
         </>
@@ -644,30 +652,45 @@ export function ChinaAuthPanel({
           {mode === "login" || mode === "register" ? (
             <>
               {!challenge ? (
-                <label>
+                <label key="email-field">
                   {t.email}
                   <input
+                    key="email"
                     name="email"
                     type="email"
                     autoComplete="email"
                     maxLength={254}
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
                     required
                     disabled={busy}
                   />
                 </label>
               ) : (
-                <label>
-                  {t.code}
-                  <input
-                    name="code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    required
-                    disabled={busy}
-                  />
-                </label>
+                <>
+                  {email && (
+                    <p className="cn-auth-sent-email">
+                      {t.sentTo}
+                      <strong>{email}</strong>
+                    </p>
+                  )}
+                  <label key="otp-field">
+                    {t.code}
+                    <input
+                      key="otp"
+                      name="code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      value={code}
+                      onChange={(event) => setCode(event.target.value)}
+                      required
+                      disabled={busy}
+                    />
+                  </label>
+                </>
               )}
             </>
           ) : (

@@ -23,7 +23,7 @@ export async function chinaPageAccess(page: ChinaPage, handle?: string) {
       ? { kind: "allowed" as const, authenticated: false }
       : { kind: "redirect" as const, to: "/cn/auth/login" };
   const target = access.hasProductAccess
-    ? "/cn/auth/overview"
+    ? "/cn/auth/today"
     : "/cn/auth/onboarding";
   if (
     (page === "overview" && !access.hasProductAccess) ||

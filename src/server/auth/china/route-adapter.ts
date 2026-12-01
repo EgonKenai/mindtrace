@@ -1,7 +1,7 @@
 import "server-only";
 import { consentSubmissionSchema } from "@/lib/validation/consent";
 import { readChinaAuthJson } from "./body";
-import { cookie, sessionCookie } from "./security";
+import { cookie, inspectChinaRequestOrigin, sessionCookie } from "./security";
 import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 // CSRF is checked by the existing handler before this callback is invoked.
 export async function chinaRoute(
@@ -21,7 +21,28 @@ export async function chinaRoute(
   }
   if (!runtime) return fail(404);
   try {
-    if (new URL(request.url).origin !== runtime.origin) return fail(400);
+    const originCheck = inspectChinaRequestOrigin(request, runtime.origin);
+    if (!originCheck.matched) {
+      console.warn(
+        "[MindTrace China Auth Route]",
+        JSON.stringify({
+          event: "auth_route_rejected",
+          action,
+          rejectReason: originCheck.rejectReason,
+          requestUrlOrigin: originCheck.requestUrlOrigin,
+          requestUrlHost: originCheck.requestUrlHost,
+          hasOriginHeader: originCheck.hasOriginHeader,
+          originHeaderMatches: originCheck.originHeaderMatches,
+          secFetchSite: originCheck.secFetchSite,
+          hasXForwardedProto: originCheck.hasXForwardedProto,
+          hasCfVisitor: originCheck.hasCfVisitor,
+          hasXForwardedHost: originCheck.hasXForwardedHost,
+          hasHostHeader: originCheck.hasHostHeader,
+          hostIsLoopback: originCheck.hostIsLoopback,
+        }),
+      );
+      return fail(400);
+    }
     if (action === "consent") {
       // Reuse touch's Origin/CSRF/session validation without trusting a UID.
       const verified = await runtime.flow.handlers.touch(request);
@@ -50,6 +71,14 @@ export async function chinaRoute(
       return fail(404);
     return await handlers[action](request);
   } catch {
+    console.warn(
+      "[MindTrace China Auth Route]",
+      JSON.stringify({
+        event: "auth_route_rejected",
+        action,
+        rejectReason: "unexpected_route_exception",
+      }),
+    );
     return fail(400);
   }
 }

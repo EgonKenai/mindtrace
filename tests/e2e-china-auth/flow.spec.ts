@@ -16,7 +16,7 @@ test("closed mock signup, consent, isolated entry and logout", async ({
   await page.getByLabel("我已阅读并接受隐私说明").check();
   await page.getByLabel("我理解这不是医疗诊断或治疗工具").check();
   await page.getByRole("button", { name: "继续", exact: true }).click();
-  await expect(page).toHaveURL(/\/cn\/auth\/overview$/);
+  await expect(page).toHaveURL(/\/cn\/auth\/today$/);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

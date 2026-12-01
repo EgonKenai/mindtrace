@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { TrendDataTable } from "@/features/trends/components/trend-data-table";
-import { TrendMetricChart } from "@/features/trends/components/trend-metric-chart";
+import {
+  TrendMetricChart,
+  TrendMultiLineChart,
+} from "@/features/trends/components/trend-metric-chart";
 import type { RecentTrends, TrendMetricId } from "@/features/trends/model";
 import {
   getRecentTrendsRequest,
@@ -202,6 +205,7 @@ export function TrendsDashboard() {
 
       {viewState === "ready" && (
         <>
+          <TrendMultiLineChart points={trends.points} />
           {latestRecordedPoint && (
             <section
               className="trend-signals"

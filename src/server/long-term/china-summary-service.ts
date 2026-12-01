@@ -2,6 +2,11 @@ import "server-only";
 
 import type { JournalEventTagId } from "@/features/journal/model";
 import type {
+  LongTermEventAttribution,
+  LongTermPatternDiscovery,
+  LongTermProvenStrategies,
+  LongTermProvenStrategyItem,
+  LongTermSleepComparison,
   LongTermSummary,
   LongTermSummaryTag,
   LongTermSummaryWindow,
@@ -19,12 +24,19 @@ import type {
 import {
   timeZoneSchema,
   userScopeSchema,
+  type UserScope,
 } from "@/server/data/contracts/shared";
+import type {
+  ChinaSuggestionOutcomeDetailsReader,
+  SuggestionOutcomeDetailRecord,
+} from "@/server/data/postgres/feedback-repository";
 import type { JournalContext } from "@/server/journal/china-service";
 import { buildRecentLocalDates } from "@/server/trends/aggregation";
 
 const SUMMARY_SCHEMA_VERSION = 1 as const;
 const MAX_COMMON_TAGS = 5;
+const MIN_EVENT_TAG_OCCURRENCES = 2;
+const SLEEP_SUFFICIENT_THRESHOLD_HOURS = 7.5;
 
 const NOTABLE_PATTERN_MESSAGES: Record<
   AppLocale,
@@ -60,6 +72,158 @@ const NOTABLE_PATTERN_MESSAGES: Record<
 
 function roundAverage(total: number, count: number): number {
   return Math.round((total / count) * 100) / 100;
+}
+
+function roundOneDecimal(value: number): number {
+  const rounded = Math.round(value * 10) / 10;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function finiteAverageOneDecimal(
+  records: readonly JournalSummaryRecord[],
+  metric: "energy" | "mood" | "stress",
+): number | null {
+  let total = 0;
+  let count = 0;
+  for (const record of records) {
+    const val = record[metric];
+    if (typeof val === "number" && Number.isFinite(val)) {
+      total += val;
+      count += 1;
+    }
+  }
+  if (count === 0) return null;
+  return roundOneDecimal(total / count);
+}
+
+export function buildChinaPatternDiscovery(
+  records: readonly JournalSummaryRecord[],
+): LongTermPatternDiscovery {
+  const baseMood = finiteAverageOneDecimal(records, "mood");
+  const baseStress = finiteAverageOneDecimal(records, "stress");
+  const baseEnergy = finiteAverageOneDecimal(records, "energy");
+
+  const eventAttributions: LongTermEventAttribution[] = [];
+  if (baseMood !== null && baseStress !== null && baseEnergy !== null) {
+    const buckets = new Map<JournalEventTagId, JournalSummaryRecord[]>();
+    for (const record of records) {
+      const uniqueTags = new Set(record.eventTags);
+      for (const tag of uniqueTags) {
+        const list = buckets.get(tag);
+        if (list) list.push(record);
+        else buckets.set(tag, [record]);
+      }
+    }
+
+    for (const [tag, tagRecords] of buckets.entries()) {
+      if (tagRecords.length < MIN_EVENT_TAG_OCCURRENCES) continue;
+      const moodAverage = finiteAverageOneDecimal(tagRecords, "mood");
+      const stressAverage = finiteAverageOneDecimal(tagRecords, "stress");
+      const energyAverage = finiteAverageOneDecimal(tagRecords, "energy");
+      if (
+        moodAverage === null ||
+        stressAverage === null ||
+        energyAverage === null
+      ) {
+        continue;
+      }
+      eventAttributions.push({
+        tag,
+        count: tagRecords.length,
+        moodAverage,
+        moodDelta: roundOneDecimal(moodAverage - baseMood),
+        stressAverage,
+        stressDelta: roundOneDecimal(stressAverage - baseStress),
+        energyAverage,
+        energyDelta: roundOneDecimal(energyAverage - baseEnergy),
+      });
+    }
+
+    eventAttributions.sort((left, right) => {
+      if (right.count !== left.count) return right.count - left.count;
+      const leftMaxDelta = Math.max(
+        Math.abs(left.moodDelta),
+        Math.abs(left.stressDelta),
+        Math.abs(left.energyDelta),
+      );
+      const rightMaxDelta = Math.max(
+        Math.abs(right.moodDelta),
+        Math.abs(right.stressDelta),
+        Math.abs(right.energyDelta),
+      );
+      if (rightMaxDelta !== leftMaxDelta) return rightMaxDelta - leftMaxDelta;
+      return left.tag.localeCompare(right.tag);
+    });
+  }
+
+  let sleepComparison: LongTermSleepComparison | null = null;
+  const sufficientSleep: JournalSummaryRecord[] = [];
+  const insufficientSleep: JournalSummaryRecord[] = [];
+  for (const record of records) {
+    const hours = record.sleepHours;
+    if (
+      typeof hours !== "number" ||
+      !Number.isFinite(hours) ||
+      hours < 0 ||
+      hours > 24
+    ) {
+      continue;
+    }
+    if (hours >= SLEEP_SUFFICIENT_THRESHOLD_HOURS) {
+      sufficientSleep.push(record);
+    } else {
+      insufficientSleep.push(record);
+    }
+  }
+
+  if (sufficientSleep.length >= 1 && insufficientSleep.length >= 1) {
+    const sufficientEnergyAverage = finiteAverageOneDecimal(
+      sufficientSleep,
+      "energy",
+    );
+    const insufficientEnergyAverage = finiteAverageOneDecimal(
+      insufficientSleep,
+      "energy",
+    );
+    const sufficientMoodAverage = finiteAverageOneDecimal(
+      sufficientSleep,
+      "mood",
+    );
+    const insufficientMoodAverage = finiteAverageOneDecimal(
+      insufficientSleep,
+      "mood",
+    );
+    if (
+      sufficientEnergyAverage !== null &&
+      insufficientEnergyAverage !== null &&
+      sufficientMoodAverage !== null &&
+      insufficientMoodAverage !== null
+    ) {
+      sleepComparison = {
+        thresholdHours: SLEEP_SUFFICIENT_THRESHOLD_HOURS,
+        sufficientCount: sufficientSleep.length,
+        insufficientCount: insufficientSleep.length,
+        sufficientEnergyAverage,
+        insufficientEnergyAverage,
+        energyDelta: roundOneDecimal(
+          sufficientEnergyAverage - insufficientEnergyAverage,
+        ),
+        sufficientMoodAverage,
+        insufficientMoodAverage,
+        moodDelta: roundOneDecimal(
+          sufficientMoodAverage - insufficientMoodAverage,
+        ),
+      };
+    }
+  }
+
+  return {
+    baseMood,
+    baseStress,
+    baseEnergy,
+    eventAttributions,
+    sleepComparison,
+  };
 }
 
 function averageMetric(
@@ -193,6 +357,7 @@ export async function getChinaLongTermSummary(
       stressAverage,
       summaryWindow: parsed.window,
     }),
+    patternDiscovery: buildChinaPatternDiscovery(inWindowRecords),
     missingDays,
   };
 }
@@ -214,4 +379,147 @@ export function toChinaLongTermSummarySnapshot(
     notablePatterns: summary.notablePatterns,
     missingDays: summary.missingDays,
   });
+}
+
+const PROVEN_EFFECTIVE_MIN_RATING = 4;
+
+function normalizeStrategyText(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
+}
+
+function compareProvenStrategyItems(
+  left: LongTermProvenStrategyItem,
+  right: LongTermProvenStrategyItem,
+): number {
+  if (right.averageRating !== left.averageRating) {
+    return right.averageRating - left.averageRating;
+  }
+  if (right.latestUpdatedAt !== left.latestUpdatedAt) {
+    return right.latestUpdatedAt.localeCompare(left.latestUpdatedAt);
+  }
+  if (right.attemptCount !== left.attemptCount) {
+    return right.attemptCount - left.attemptCount;
+  }
+  return left.suggestion.localeCompare(right.suggestion);
+}
+
+/**
+ * Aggregates a user's saved suggestion feedback outcomes into two groups:
+ * - effective: average helpfulnessRating >= 4
+ * - lessEffective: average helpfulnessRating < 4 (<= 3 for single ratings)
+ * Duplicate suggestion texts are merged with attempt count and 1-decimal average rating.
+ */
+export function buildChinaProvenStrategies(
+  records: readonly SuggestionOutcomeDetailRecord[],
+): LongTermProvenStrategies {
+  interface MutableBucket {
+    suggestion: string;
+    attemptCount: number;
+    ratingSum: number;
+    latestRating: number;
+    latestEntryId: string;
+    latestLocalDate: string;
+    latestUpdatedAt: string;
+    latestNote: string | null;
+    latestNoteUpdatedAt: string;
+  }
+
+  const buckets = new Map<string, MutableBucket>();
+  let totalEvaluated = 0;
+
+  for (const record of records) {
+    if (!record.attempted) continue;
+    const rating = record.helpfulnessRating;
+    if (
+      typeof rating !== "number" ||
+      !Number.isFinite(rating) ||
+      rating < 1 ||
+      rating > 5
+    ) {
+      continue;
+    }
+    const suggestion = normalizeStrategyText(record.suggestion);
+    if (suggestion.length === 0) continue;
+
+    totalEvaluated += 1;
+    const trimmedNote =
+      typeof record.note === "string" && record.note.trim().length > 0
+        ? record.note.trim()
+        : null;
+
+    const existing = buckets.get(suggestion);
+    if (!existing) {
+      buckets.set(suggestion, {
+        suggestion,
+        attemptCount: 1,
+        ratingSum: rating,
+        latestRating: rating,
+        latestEntryId: record.entryId,
+        latestLocalDate: record.localDate,
+        latestUpdatedAt: record.updatedAt,
+        latestNote: trimmedNote,
+        latestNoteUpdatedAt: trimmedNote ? record.updatedAt : "",
+      });
+      continue;
+    }
+
+    existing.attemptCount += 1;
+    existing.ratingSum += rating;
+    if (record.updatedAt > existing.latestUpdatedAt) {
+      existing.latestRating = rating;
+      existing.latestEntryId = record.entryId;
+      existing.latestLocalDate = record.localDate;
+      existing.latestUpdatedAt = record.updatedAt;
+    }
+    if (
+      trimmedNote &&
+      (existing.latestNote === null ||
+        record.updatedAt > existing.latestNoteUpdatedAt)
+    ) {
+      existing.latestNote = trimmedNote;
+      existing.latestNoteUpdatedAt = record.updatedAt;
+    }
+  }
+
+  const effective: LongTermProvenStrategyItem[] = [];
+  const lessEffective: LongTermProvenStrategyItem[] = [];
+
+  for (const bucket of buckets.values()) {
+    const averageRating = roundOneDecimal(
+      bucket.ratingSum / bucket.attemptCount,
+    );
+    const item: LongTermProvenStrategyItem = {
+      suggestion: bucket.suggestion,
+      attemptCount: bucket.attemptCount,
+      averageRating,
+      latestRating: bucket.latestRating,
+      latestEntryId: bucket.latestEntryId,
+      latestLocalDate: bucket.latestLocalDate,
+      latestUpdatedAt: bucket.latestUpdatedAt,
+      latestNote: bucket.latestNote,
+    };
+    if (averageRating >= PROVEN_EFFECTIVE_MIN_RATING) {
+      effective.push(item);
+    } else {
+      lessEffective.push(item);
+    }
+  }
+
+  effective.sort(compareProvenStrategyItems);
+  lessEffective.sort(compareProvenStrategyItems);
+
+  return {
+    effective,
+    lessEffective,
+    totalEvaluated,
+  };
+}
+
+export async function getChinaProvenStrategies(
+  repository: ChinaSuggestionOutcomeDetailsReader,
+  scope: UserScope,
+): Promise<LongTermProvenStrategies> {
+  const verifiedScope = userScopeSchema.parse(scope);
+  const records = await repository.listSuggestionOutcomeDetails(verifiedScope);
+  return buildChinaProvenStrategies(records);
 }

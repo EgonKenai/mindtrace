@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   ChinaAuthError,
   cookie,
+  matchesChinaRequestOrigin,
   sessionCookie,
   setCookie,
   type ChinaRequestSecurity,
@@ -348,13 +349,7 @@ export async function chinaAccountDeletionRoute(
   if (!runtime?.deletion) {
     return jsonResponse({ error: { code: "NOT_FOUND" } }, 404);
   }
-  let requestOrigin: string;
-  try {
-    requestOrigin = new URL(request.url).origin;
-  } catch {
-    return jsonResponse({ error: { code: "INVALID_REQUEST" } }, 400);
-  }
-  if (requestOrigin !== runtime.origin) {
+  if (!matchesChinaRequestOrigin(request, runtime.origin)) {
     return jsonResponse({ error: { code: "INVALID_REQUEST" } }, 400);
   }
 

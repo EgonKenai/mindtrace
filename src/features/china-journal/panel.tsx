@@ -6,10 +6,10 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import { ScoreField } from "@/features/journal/components/score-field";
 import {
   createDefaultJournalFormValues,
   journalEntryToFormValues,
@@ -28,6 +28,356 @@ import { cnJournal as t } from "@/i18n/messages/cn-journal";
 import { chinaJournalFormInput } from "./form";
 
 const messages = getMessages("zh-CN").journal;
+
+export type ChinaScoreMetric = "mood" | "stress" | "energy" | "sleepQuality";
+
+export function clampChinaScore(rawValue: string): number {
+  const parsed = Number(rawValue);
+  if (!Number.isFinite(parsed)) return 5;
+  return Math.min(10, Math.max(1, Math.round(parsed)));
+}
+
+export function getChinaScoreLevelLabel(
+  metric: ChinaScoreMetric,
+  rawValue: string | number,
+): string {
+  const score =
+    typeof rawValue === "number"
+      ? Math.min(10, Math.max(1, Math.round(rawValue)))
+      : clampChinaScore(rawValue);
+  const levels = t.scoreLevels[metric];
+  if (score <= 3) return levels.low;
+  if (score <= 6) return levels.mid;
+  return levels.high;
+}
+
+export function ChinaScoreSlider({
+  id,
+  name,
+  label,
+  value,
+  onChange,
+}: {
+  readonly id: string;
+  readonly name: ChinaScoreMetric;
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const score = clampChinaScore(value);
+  const levelLabel = getChinaScoreLevelLabel(name, score);
+  const progressPercent = `${((score - 1) / 9) * 100}%`;
+
+  return (
+    <div className="journal-field cn-score-slider-field">
+      <label className="journal-field-label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="cn-score-slider-row">
+        <input
+          className="cn-score-range"
+          id={id}
+          name={name}
+          type="range"
+          min={1}
+          max={10}
+          step={1}
+          value={score}
+          aria-valuetext={`${score} ${t.scoreUnit}，${levelLabel}`}
+          onChange={(event) => onChange(event.target.value)}
+          style={
+            {
+              "--cn-slider-percent": progressPercent,
+            } as CSSProperties
+          }
+        />
+        <output className="cn-score-readout" htmlFor={id}>
+          <strong className="cn-score-number">{score}</strong>
+          <span className="cn-score-status">{levelLabel}</span>
+        </output>
+      </div>
+    </div>
+  );
+}
+
+export interface ChinaCalendarMonth {
+  readonly year: number;
+  readonly month: number; // 0-indexed (0 = Jan, 11 = Dec)
+}
+
+export type ChinaCalendarMoodTone = "low" | "mid" | "high" | "empty";
+
+export interface ChinaCalendarCell {
+  readonly dateKey: string;
+  readonly day: number;
+  readonly entries: readonly JournalEntry[];
+  readonly moodTone: ChinaCalendarMoodTone;
+}
+
+export function getChinaCalendarMoodTone(
+  entries: readonly JournalEntry[],
+): ChinaCalendarMoodTone {
+  if (entries.length === 0) return "empty";
+  const avg =
+    entries.reduce((sum, item) => sum + item.mood, 0) / entries.length;
+  const rounded = Math.round(avg);
+  if (rounded <= 3) return "low";
+  if (rounded <= 6) return "mid";
+  return "high";
+}
+
+function getCalendarMoodToneLabel(tone: ChinaCalendarMoodTone): string {
+  if (tone === "low") return t.calendar.moodLow;
+  if (tone === "mid") return t.calendar.moodMid;
+  if (tone === "high") return t.calendar.moodHigh;
+  return t.calendar.noEntry;
+}
+
+export function shiftCalendarMonth(
+  current: ChinaCalendarMonth,
+  delta: number,
+): ChinaCalendarMonth {
+  const shifted = new Date(Date.UTC(current.year, current.month + delta, 1));
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth(),
+  };
+}
+
+export function buildChinaCalendarMonthGrid(
+  year: number,
+  month: number,
+  entries: readonly JournalEntry[],
+): {
+  readonly leadingEmptyCount: number;
+  readonly cells: readonly ChinaCalendarCell[];
+} {
+  const byDate = new Map<string, JournalEntry[]>();
+  for (const item of entries) {
+    const bucket = byDate.get(item.localDate);
+    if (bucket) bucket.push(item);
+    else byDate.set(item.localDate, [item]);
+  }
+  const firstDayUtc = new Date(Date.UTC(year, month, 1));
+  // Convert Sunday=0..Saturday=6 into Monday=0..Sunday=6.
+  const leadingEmptyCount = (firstDayUtc.getUTCDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const monthStr = String(month + 1).padStart(2, "0");
+  const cells: ChinaCalendarCell[] = [];
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const dateKey = `${year}-${monthStr}-${String(day).padStart(2, "0")}`;
+    const dayEntries = byDate.get(dateKey) ?? [];
+    cells.push({
+      dateKey,
+      day,
+      entries: dayEntries,
+      moodTone: getChinaCalendarMoodTone(dayEntries),
+    });
+  }
+  return { leadingEmptyCount, cells };
+}
+
+export function ChinaHistoryCalendar({
+  year,
+  month,
+  entries,
+  selectedDate,
+  onPrevMonth,
+  onNextMonth,
+  onSelectDate,
+}: {
+  readonly year: number;
+  readonly month: number;
+  readonly entries: readonly JournalEntry[];
+  readonly selectedDate: string | null;
+  readonly onPrevMonth: () => void;
+  readonly onNextMonth: () => void;
+  readonly onSelectDate: (dateKey: string) => void;
+}) {
+  const { leadingEmptyCount, cells } = buildChinaCalendarMonthGrid(
+    year,
+    month,
+    entries,
+  );
+  const selectedCell =
+    selectedDate !== null
+      ? (cells.find((cell) => cell.dateKey === selectedDate) ?? null)
+      : null;
+
+  return (
+    <div className="cn-calendar">
+      <div className="cn-calendar-header">
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={onPrevMonth}
+        >
+          {t.calendar.prevMonth}
+        </button>
+        <h2 className="cn-calendar-title">
+          {year} 年 {month + 1} 月
+        </h2>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={onNextMonth}
+        >
+          {t.calendar.nextMonth}
+        </button>
+      </div>
+
+      <div className="cn-calendar-weekdays" aria-hidden="true">
+        {t.calendar.weekdays.map((dayLabel) => (
+          <span key={dayLabel}>{dayLabel}</span>
+        ))}
+      </div>
+
+      <div className="cn-calendar-grid">
+        {Array.from({ length: leadingEmptyCount }, (_, index) => (
+          <div
+            key={`empty-${index}`}
+            className="cn-cal-spacer"
+            aria-hidden="true"
+          />
+        ))}
+        {cells.map((cell) => {
+          const count = cell.entries.length;
+          if (count > 0) {
+            const isSelected = selectedDate === cell.dateKey;
+            const toneLabel = getCalendarMoodToneLabel(cell.moodTone);
+            return (
+              <button
+                key={cell.dateKey}
+                type="button"
+                className={`cn-cal-day cn-cal-day-has cn-cal-mood-${cell.moodTone}${isSelected ? " cn-cal-day-selected" : ""}`}
+                aria-pressed={isSelected}
+                aria-label={`${cell.dateKey} ${toneLabel} ${count} ${t.calendar.entriesCountSuffix}`}
+                onClick={() => onSelectDate(cell.dateKey)}
+              >
+                <span className="cn-cal-day-num">{cell.day}</span>
+              </button>
+            );
+          }
+          return (
+            <div
+              key={cell.dateKey}
+              className="cn-cal-day cn-cal-day-empty"
+              aria-label={`${cell.dateKey} ${t.calendar.noEntry}`}
+            >
+              <span className="cn-cal-day-num">{cell.day}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="cn-calendar-legend">
+        <span>
+          <span
+            className="cn-cal-swatch cn-cal-swatch-low"
+            aria-hidden="true"
+          />
+          {t.calendar.moodLow}
+        </span>
+        <span>
+          <span
+            className="cn-cal-swatch cn-cal-swatch-mid"
+            aria-hidden="true"
+          />
+          {t.calendar.moodMid}
+        </span>
+        <span>
+          <span
+            className="cn-cal-swatch cn-cal-swatch-high"
+            aria-hidden="true"
+          />
+          {t.calendar.moodHigh}
+        </span>
+        <span>
+          <span
+            className="cn-cal-swatch cn-cal-swatch-empty"
+            aria-hidden="true"
+          />
+          {t.calendar.noEntry}
+        </span>
+      </div>
+
+      {selectedCell && selectedCell.entries.length > 0 && (
+        <section
+          className="cn-calendar-day-entries"
+          aria-labelledby="cn-calendar-selected-heading"
+          aria-live="polite"
+        >
+          <h3 id="cn-calendar-selected-heading">
+            {selectedCell.dateKey} · {t.calendar.selectedDayHeading}
+            {selectedCell.entries.length > 1
+              ? `（${selectedCell.entries.length} ${t.calendar.entriesCountSuffix}）`
+              : ""}
+          </h3>
+          <div className="cn-calendar-summary-list">
+            {selectedCell.entries.map((item) => {
+              const entryTone = getChinaCalendarMoodTone([item]);
+              const timeLabel = new Intl.DateTimeFormat("zh-CN", {
+                timeStyle: "short",
+                timeZone: item.timeZone,
+              }).format(new Date(item.occurredAt));
+              return (
+                <article key={item.id} className="cn-calendar-summary-card">
+                  <div className="cn-summary-card-head">
+                    <span className="cn-summary-card-date">
+                      {item.localDate} · {timeLabel}
+                    </span>
+                    <span
+                      className={`cn-summary-mood-badge cn-cal-mood-${entryTone}`}
+                    >
+                      {messages.form.moodLabel} {item.mood}
+                    </span>
+                  </div>
+                  <div className="cn-summary-scores">
+                    <span className="cn-summary-score-chip">
+                      {messages.form.moodLabel} {item.mood}
+                    </span>
+                    <span className="cn-summary-score-chip">
+                      {messages.form.stressLabel} {item.stress}
+                    </span>
+                    <span className="cn-summary-score-chip">
+                      {messages.form.energyLabel} {item.energy}
+                    </span>
+                    <span className="cn-summary-score-chip">
+                      {t.calendar.sleepSummaryLabel} {item.sleepHours}h ·{" "}
+                      {item.sleepQuality}
+                      {t.scoreUnit}
+                    </span>
+                  </div>
+                  {item.eventTags.length > 0 && (
+                    <div className="cn-summary-tags">
+                      {item.eventTags.map((tag) => (
+                        <span key={tag} className="cn-summary-tag">
+                          {messages.eventTags[tag]}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {item.note.trim() && (
+                    <p className="cn-summary-note">{item.note}</p>
+                  )}
+                  <div className="cn-summary-actions">
+                    <Link
+                      href={`/cn/auth/entries/${item.id}`}
+                      className="cn-summary-detail-link"
+                    >
+                      {t.calendar.viewFullEntry}
+                    </Link>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
 export function ChinaJournalPanel({
   mode,
   entryId,
@@ -46,6 +396,11 @@ export function ChinaJournalPanel({
     [editing, setEditing] = useState(false),
     [confirm, setConfirm] = useState(false);
   const [values, setValues] = useState(createDefaultJournalFormValues);
+  const [calendarMonth, setCalendarMonth] = useState<ChinaCalendarMonth>(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const lock = useRef(false),
     dialog = useRef<HTMLDialogElement>(null);
   const api = useCallback(
@@ -109,7 +464,7 @@ export function ChinaJournalPanel({
           const result = await api<JournalEntryList>(
             "list",
             {
-              limit: 10,
+              limit: 50,
               ...(next ? { cursor: next } : {}),
             },
             signal,
@@ -146,7 +501,7 @@ export function ChinaJournalPanel({
     const request =
       mode === "detail"
         ? api<JournalEntry>("get", { entryId }, controller.signal)
-        : api<JournalEntryList>("list", { limit: 10 }, controller.signal);
+        : api<JournalEntryList>("list", { limit: 50 }, controller.signal);
     void request
       .then((value) => {
         if (controller.signal.aborted) return;
@@ -255,18 +610,25 @@ export function ChinaJournalPanel({
       )}
       {mode === "history" && (
         <>
-          <ul>
-            {entries.map((e) => (
-              <li key={e.id}>
-                <Link href={`/cn/auth/entries/${e.id}`}>
-                  {e.localDate} · {messages.form.moodLabel} {e.mood}
-                </Link>
-                <p style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
-                  {e.note}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <ChinaHistoryCalendar
+            year={calendarMonth.year}
+            month={calendarMonth.month}
+            entries={entries}
+            selectedDate={selectedDate}
+            onPrevMonth={() => {
+              setSelectedDate(null);
+              setCalendarMonth((current) => shiftCalendarMonth(current, -1));
+            }}
+            onNextMonth={() => {
+              setSelectedDate(null);
+              setCalendarMonth((current) => shiftCalendarMonth(current, 1));
+            }}
+            onSelectDate={(dateKey) =>
+              setSelectedDate((current) =>
+                current === dateKey ? null : dateKey,
+              )
+            }
+          />
           {cursor && (
             <button
               className="secondary-button"
@@ -348,30 +710,58 @@ export function ChinaJournalPanel({
             <div className="score-grid">
               {(["mood", "stress", "energy", "sleepQuality"] as const).map(
                 (key) => (
-                  <ScoreField
+                  <ChinaScoreSlider
                     key={key}
                     id={`cn-${key}`}
                     name={key}
                     label={messages.form[`${key}Label`]}
-                    hint={t.scoreHint}
                     value={values[key]}
                     onChange={(v) => field(key, v)}
                   />
                 ),
               )}
             </div>
-            <label className="journal-field">
-              {t.sleep}
+            <div className="journal-field cn-sleep-field">
+              <label className="journal-field-label" htmlFor="cn-sleepHours">
+                {t.sleep}
+              </label>
               <input
+                id="cn-sleepHours"
                 type="number"
                 name="sleepHours"
+                aria-describedby="cn-sleepHours-hint"
                 min={0}
                 max={24}
                 step="any"
                 value={values.sleepHours}
                 onChange={(e) => field("sleepHours", e.target.value)}
               />
-            </label>
+              <div
+                className="cn-sleep-presets"
+                role="group"
+                aria-label={t.sleepPresetsLabel}
+              >
+                {t.sleepPresets.map((preset) => {
+                  const isActive =
+                    values.sleepHours.trim() !== "" &&
+                    Number(values.sleepHours) === Number(preset);
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="cn-sleep-preset-btn"
+                      aria-pressed={isActive}
+                      onClick={() => field("sleepHours", preset)}
+                    >
+                      {preset}h
+                    </button>
+                  );
+                })}
+              </div>
+              <small className="field-hint" id="cn-sleepHours-hint">
+                {t.sleepHint}
+              </small>
+            </div>
             <label className="journal-field">
               {t.date}
               <input

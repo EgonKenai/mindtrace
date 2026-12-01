@@ -2,17 +2,19 @@ export const cnLongTermPlans = {
   navTitle: "长期洞察与计划",
   title: "长期洞察与行动计划",
   intro:
-    "按最近 7 / 14 / 30 天回顾已记录的统计摘要，管理手动行动计划，并按需生成可选的 AI 反思草稿。",
+    "按最近 7 / 14 / 30 天回顾你的阶段统计、管理个人行动计划，并按需获取温和的阶段洞察与行动建议。",
+  boundaryDisclosureTitle: "产品边界与 AI 授权说明",
   safetyDisclaimer:
-    "非医疗边界声明：MindTrace 仅用于个人情绪与生活事件记录、自我反思和低风险行动规划，不提供医疗诊断、疾病评估、心理治疗、用药建议或紧急危机干预。如遇紧急危险，请立即联系当地急救或危机援助热线。",
+    "产品边界说明：MindTrace 仅用于个人情绪与生活事件记录、自我反思和低风险行动规划，不提供医疗诊断、疾病评估、心理治疗、用药建议或紧急危机干预。如遇紧急危险，请立即联系当地急救或危机援助服务。",
   aiBoundaryNote:
-    "AI 仅在您单独同意 AI 处理后，基于聚合统计摘要生成可选草稿，不会自动保存计划；未开启 AI 同意时，长期摘要与手动计划仍可正常使用。",
+    "智能辅助功能需经你单独授权后才会按需生成草稿，不会自动替你做决定或写入计划；不开启授权也能正常使用周期摘要与手动计划。",
   loading: "正在读取长期摘要与行动计划…",
   retry: "重新读取",
   todayLink: "去记录今天",
   overviewLink: "返回账户总览",
   loginLink: "前往重新登录",
   onboardingLink: "前往完成基础同意",
+  safetyLink: "查看安全与危机援助信息",
   windows: {
     groupLabel: "选择统计周期",
     days7: "最近 7 天",
@@ -20,7 +22,7 @@ export const cnLongTermPlans = {
     days30: "最近 30 天",
   },
   summary: {
-    title: "周期长期摘要（非 AI）",
+    title: "周期长期摘要",
     range: "统计范围",
     entryCount: "记录条数",
     missingDays: "未记录天数",
@@ -39,13 +41,62 @@ export const cnLongTermPlans = {
     nonCausalNote:
       "说明：统计平均值仅反映已记录条目，缺失日期不按 0 计入，不构成因果或健康结论。",
   },
+  provenStrategies: {
+    title: "对我真的管用的事",
+    subtitle:
+      "根据你在日记里标记过「已尝试并评分」的建议自动整理，帮你留住真正适合自己的做法。",
+    effectiveLabel: "实测有效清单",
+    ratingUnit: "分",
+    attemptCountPrefix: "实测 ",
+    attemptCountSuffix: " 次",
+    noteLabel: "当时记录",
+    viewEntryLink: "查看原日记",
+    prefillPlanButton: "填入行动计划",
+    prefilledNotice:
+      "已将这条做法填入下方「新建手动行动计划」表单，请确认或调整后再保存。",
+    lessEffectiveToggle: "试过但对我一般的办法",
+    emptyAll:
+      "还没有记录过「已尝试并评分」的建议。在日记详情页尝试某条小建议并打分后，真正适合你的做法会自动汇总到这里。",
+    emptyEffectiveOnly:
+      "暂时还没有评分达到 4 分及以上的做法，下面保留了你试过但感觉一般的记录供参考。",
+    historyLink: "去历史日记回顾",
+  },
+  patternDiscovery: {
+    title: "状态规律发现",
+    subtitle: "基于你的记录数据自动计算，无需开启 AI",
+    eventsTitle: "生活事件与状态关联",
+    sleepTitle: "睡眠与状态关联",
+    countPrefix: "出现 ",
+    countSuffix: " 次",
+    moodLabel: "心情均值",
+    stressLabel: "压力均值",
+    energyLabel: "精力均值",
+    versusOverall: "较整体",
+    emptyAll: "多记录几天后，这里会自动为你解锁生活事件与睡眠状态规律。",
+    emptyEvents:
+      "当前周期内暂无出现 2 次及以上的事件标签，多记录几天后会自动呈现关联规律。",
+    emptySleep:
+      "当前周期内睡眠时长样本尚不足以对比（需同时包含 ≥ 7.5 小时与 < 7.5 小时的记录）。",
+    sleepHigherPrefix: "高出 ",
+    sleepLowerPrefix: "偏低 ",
+    sleepEqual: "基本持平",
+    sleepScoreUnit: " 分",
+    sleepLeadPrefix: "睡够 ",
+    sleepLeadMid: " 小时以上的日子（",
+    sleepLeadUnit: " 条），你的精力均值比睡眠不足时（",
+    sleepLeadAfterCount: " 条）",
+    sleepMoodPrefix: "，心情",
+    sleepBothEqualMid: " 条）与睡眠不足时（",
+    sleepBothEqualSuffix: " 条）相比，精力与心情均值基本持平。",
+    nonCausalHint: "仅反映当前周期已记录数据的统计关联，不构成因果或健康结论。",
+  },
   insights: {
-    title: "AI 长期洞察草稿（可选）",
+    title: "阶段洞察整理（可选）",
     generateButton: "生成当前周期洞察草稿",
     generatingButton: "正在生成洞察草稿…",
-    empty: "还没有保存或生成的长期洞察草稿。",
+    empty: "还没有阶段洞察整理草稿。",
     insufficientNotice:
-      "当前周期记录不足（至少需要 3 条有效记录），暂未生成 AI 洞察草稿。",
+      "当前周期记录不足（至少需要 3 条有效记录），暂未生成阶段洞察草稿。",
     fallbackNotice:
       "已启用安全降级文案：本次未展示原始模型输出，以下为审核过的低风险反思提示。",
     generatedSuccess: "已生成长期洞察草稿，请审阅后选择保存或忽略。",
@@ -53,6 +104,11 @@ export const cnLongTermPlans = {
     dismissedSuccess: "洞察草稿已忽略。",
     saveButton: "保存洞察",
     dismissButton: "忽略草稿",
+    deleteButton: "删除",
+    confirmDeleteButton: "确认删除",
+    cancelDeleteButton: "取消",
+    deletedSuccess: "已删除该条洞察记录。",
+    dismissedTogglePrefix: "已忽略的洞察",
     patternsLabel: "观察到的线索",
     strengthsLabel: "可延续的积极点",
     watchPointsLabel: "值得留意的信号",
@@ -65,12 +121,12 @@ export const cnLongTermPlans = {
     },
   },
   suggestions: {
-    title: "AI 行动计划建议草稿（可选）",
-    generateButton: "生成计划建议草稿",
-    generatingButton: "正在生成计划建议…",
-    empty: "还没有 AI 行动计划建议草稿。",
+    title: "行动建议草稿（可选）",
+    generateButton: "生成行动建议草稿",
+    generatingButton: "正在生成行动建议…",
+    empty: "还没有行动建议草稿。",
     insufficientNotice:
-      "当前周期记录不足（至少需要 3 条有效记录），暂未生成 AI 计划建议草稿。",
+      "当前周期记录不足（至少需要 3 条有效记录），暂未生成行动建议草稿。",
     fallbackNotice:
       "已启用安全降级建议：本次提供低风险通用规划草稿，需您手动确认采纳。",
     generatedSuccess: "已生成计划建议草稿，采纳前不会自动写入您的计划列表。",
@@ -78,6 +134,11 @@ export const cnLongTermPlans = {
     dismissedSuccess: "计划建议草稿已忽略。",
     acceptButton: "采纳为我的计划",
     dismissButton: "忽略建议",
+    deleteButton: "删除",
+    confirmDeleteButton: "确认删除",
+    cancelDeleteButton: "取消",
+    deletedSuccess: "已删除该条建议草稿。",
+    dismissedTogglePrefix: "已忽略的建议草稿",
     rationaleLabel: "参考依据",
     actionsLabel: "建议行动项",
     dueInDaysPrefix: "建议完成偏移：第 ",
@@ -107,7 +168,7 @@ export const cnLongTermPlans = {
     empty: "还没有行动计划，可以先创建一个小而具体的手动计划。",
     sourceTypes: {
       manual: "手动创建",
-      ai_suggested: "来自 AI 建议（已确认）",
+      ai_suggested: "来自智能建议（已确认）",
     },
     statuses: {
       active: "进行中",
@@ -137,9 +198,24 @@ export const cnLongTermPlans = {
       },
     },
   },
+  fallbackReasons: {
+    PROVIDER_NOT_CONFIGURED:
+      "当前环境尚未配置智能生成服务，暂无法生成草稿；你仍可继续查看周期摘要并手动创建行动计划。",
+    PROVIDER_TIMEOUT: "本次生成超时，未写入草稿，请稍后重试。",
+    PROVIDER_RATE_LIMITED: "当前请求较频繁，暂未能生成草稿，请稍后再试。",
+    PROVIDER_BLOCKED:
+      "本次生成被安全策略拦截，未写入草稿；请稍后重试或手动整理计划。",
+    PROVIDER_OUTPUT_INVALID:
+      "本次返回内容未通过格式校验，未写入草稿，请稍后重试。",
+    PROVIDER_OUTPUT_UNSAFE:
+      "本次返回内容未通过低风险安全校验，未写入草稿，请稍后重试。",
+    CRISIS_OR_HIGH_RISK_SIGNAL:
+      "检测到高风险信号，已暂停自动生成草稿；请优先查看安全与危机援助信息。",
+    DEFAULT: "本次暂未能生成草稿，请稍后重试。",
+  },
   errors: {
     AI_CONSENT_REQUIRED:
-      "尚未开启 AI 第三方处理同意，因此无法生成 AI 洞察或计划建议草稿。您仍可继续查看周期摘要并手动管理行动计划。",
+      "尚未开启智能辅助授权，暂无法生成阶段洞察或行动建议草稿。你仍可继续查看周期摘要并手动管理行动计划。",
     CONSENT_REQUIRED: "请先完成成年确认与基础隐私/产品边界同意后再访问本页。",
     UNAUTHENTICATED: "登录状态已失效，请重新登录后再试。",
     INVALID_REQUEST: "提交的内容格式不符合要求，请检查后重试。",

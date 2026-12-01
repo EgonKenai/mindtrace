@@ -338,6 +338,7 @@ export function createChinaWebRuntime(
       plans: plansRepository,
       planSuggestions: planSuggestionService,
       insights: longTermInsightService,
+      feedback: feedbackRepository,
     }),
     monthlyReports: Object.freeze({
       service: monthlyReportService,

@@ -18,6 +18,7 @@ import { resolveChinaRuntime } from "@/server/china-runtime/web-runtime";
 import type { AccountRepository } from "@/server/data/contracts/account";
 import type { JournalRepository } from "@/server/data/contracts/journal";
 import { PostgresError } from "@/server/data/postgres/errors";
+import type { ChinaSuggestionOutcomeDetailsReader } from "@/server/data/postgres/feedback-repository";
 import type { PostgresPlansRepository } from "@/server/data/postgres/plans-repository";
 import type { JournalContext } from "@/server/journal/china-service";
 import {
@@ -28,7 +29,10 @@ import {
   ChinaPlanSuggestionError,
   type ChinaPlanSuggestionService,
 } from "./china-plan-suggestion-service";
-import { getChinaLongTermSummary } from "./china-summary-service";
+import {
+  getChinaLongTermSummary,
+  getChinaProvenStrategies,
+} from "./china-summary-service";
 
 export type ChinaLongTermHttpErrorCode =
   | "UNAUTHENTICATED"
@@ -65,7 +69,8 @@ export type ChinaPlanSuggestionServicePort = Pick<
   | "getSuggestion"
   | "acceptSuggestion"
   | "dismissSuggestion"
->;
+> &
+  Partial<Pick<ChinaPlanSuggestionService, "deleteSuggestion">>;
 
 export type ChinaLongTermInsightServicePort = Pick<
   ChinaLongTermInsightService,
@@ -74,7 +79,8 @@ export type ChinaLongTermInsightServicePort = Pick<
   | "getInsight"
   | "saveInsight"
   | "dismissInsight"
->;
+> &
+  Partial<Pick<ChinaLongTermInsightService, "deleteInsight">>;
 
 export interface ChinaLongTermRuntimeConfig {
   readonly journal: Pick<JournalRepository, "listSummaryRecords">;
@@ -82,11 +88,13 @@ export interface ChinaLongTermRuntimeConfig {
   readonly plans: ChinaPlansRepositoryPort;
   readonly planSuggestions: ChinaPlanSuggestionServicePort;
   readonly insights: ChinaLongTermInsightServicePort;
+  readonly feedback?: ChinaSuggestionOutcomeDetailsReader;
 }
 
 export interface ChinaLongTermHttpDependencies {
   readonly journal: Pick<JournalRepository, "listSummaryRecords">;
   readonly insights: ChinaLongTermInsightServicePort;
+  readonly feedback?: ChinaSuggestionOutcomeDetailsReader;
   readonly security: ChinaRequestSecurity;
   readonly access: (handle: string) => Promise<JournalContext>;
 }
@@ -179,6 +187,7 @@ const LONG_TERM_ACTIONS = new Set([
   "insights-generate",
   "insights-save",
   "insights-dismiss",
+  "insights-delete",
 ]);
 
 const PLAN_ACTIONS = new Set([
@@ -195,6 +204,7 @@ const PLAN_ACTIONS = new Set([
   "suggestions-generate",
   "suggestions-accept",
   "suggestions-dismiss",
+  "suggestions-delete",
 ]);
 
 function jsonResponse(
@@ -424,7 +434,18 @@ export async function handleChinaLongTerm(
           trusted,
           body,
         );
-        return jsonResponse({ data: { summary } }, 200);
+        const provenStrategies = dependencies.feedback
+          ? await getChinaProvenStrategies(dependencies.feedback, trusted.scope)
+          : { effective: [], lessEffective: [], totalEvaluated: 0 };
+        return jsonResponse(
+          {
+            data: {
+              summary: { ...summary, provenStrategies },
+              provenStrategies,
+            },
+          },
+          200,
+        );
       }
       case "insights-list": {
         const parsed = listInsightsBodySchema.parse(body);
@@ -467,6 +488,14 @@ export async function handleChinaLongTerm(
           insightId,
         );
         return jsonResponse({ data: { insight } }, 200);
+      }
+      case "insights-delete": {
+        const { insightId } = insightIdBodySchema.parse(body);
+        if (!dependencies.insights.deleteInsight) {
+          throw new ChinaLongTermHttpError("NOT_FOUND");
+        }
+        await dependencies.insights.deleteInsight(trusted, insightId);
+        return jsonResponse({ data: { deleted: true } }, 200);
       }
       default:
         return jsonResponse({ error: { code: "NOT_FOUND" } }, 404);
@@ -623,6 +652,17 @@ export async function handleChinaPlans(
         );
         return jsonResponse({ data: { suggestion } }, 200);
       }
+      case "suggestions-delete": {
+        const { suggestionId } = suggestionIdBodySchema.parse(body);
+        if (!dependencies.planSuggestions.deleteSuggestion) {
+          throw new ChinaLongTermHttpError("NOT_FOUND");
+        }
+        await dependencies.planSuggestions.deleteSuggestion(
+          trusted,
+          suggestionId,
+        );
+        return jsonResponse({ data: { deleted: true } }, 200);
+      }
       default:
         return jsonResponse({ error: { code: "NOT_FOUND" } }, 404);
     }
@@ -680,6 +720,7 @@ export async function chinaLongTermRoute(
   return handleChinaLongTerm(request, action, {
     journal: runtime.longTerm.journal,
     insights: runtime.longTerm.insights,
+    feedback: runtime.longTerm.feedback,
     security: runtime.flow.security,
     access: createRuntimeAccessResolver(runtime, runtime.longTerm.accounts),
   });

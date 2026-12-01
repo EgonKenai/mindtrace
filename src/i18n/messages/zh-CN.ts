@@ -315,16 +315,16 @@ export const zhCN = {
       noteSectionTitle: "想多写一点吗？（可选）",
       noteSectionBody: "可以简单记下发生了什么，也可以直接保存。",
       moodLabel: "情绪",
-      moodHint: "1 表示很低，10 表示很好。",
+      moodHint: "1–10 分，1 分低落，10 分开心（越高心情越好）",
       stressLabel: "压力",
-      stressHint: "1 表示很低，10 表示很高。",
+      stressHint: "1–10 分，1 分轻松，10 分紧绷（越高压力越大）",
       energyLabel: "精力",
-      energyHint: "1 表示很低，10 表示很充足。",
+      energyHint: "1–10 分，1 分疲惫，10 分充沛（越高越有精神）",
       sleepHoursLabel: "睡眠时长",
-      sleepHoursHint: "输入 0 到 24 小时，可以使用小数。",
+      sleepHoursHint: "填写昨晚实际睡眠小时数，0–24 小时（如 7.5）",
       hoursUnit: "小时",
       sleepQualityLabel: "睡眠质量",
-      sleepQualityHint: "1 表示很差，10 表示很好。",
+      sleepQualityHint: "1–10 分，1 分没睡好，10 分睡得很香（越高睡得越好）",
       eventTagsLabel: "生活事件",
       eventTagsHint: "选择 1 到 5 个最相关的标签。",
       noteLabel: "补充记录",
@@ -379,6 +379,17 @@ export const zhCN = {
       errorTitle: "无法加载历史记录",
       noMore: "已经显示全部记录。",
       noteEmpty: "没有文字记录",
+      calendar: {
+        heading: "记录月历",
+        prevMonth: "上一月",
+        nextMonth: "下一月",
+        weekdays: ["一", "二", "三", "四", "五", "六", "日"] as const,
+        hasEntry: "有记录",
+        noEntry: "无记录",
+        selectedDayHeading: "当日记录",
+        entriesCount: (count: number) => `${count} 条记录`,
+        viewDetail: "查看详情",
+      },
     },
     detail: {
       eyebrow: "记录详情",
@@ -450,6 +461,13 @@ export const zhCN = {
     table: {
       date: "本地日期",
       entryCount: "记录数",
+    },
+    lineChart: {
+      title: "情绪、压力与精力折线趋势",
+      yAxisHint: "1–10 分",
+      ariaLabel: "最近 7 天情绪、压力与精力多指标折线图",
+      pointTooltip: (date: string, metric: string, value: string) =>
+        `${date} ${metric}：${value}`,
     },
   },
   longTerm: {
@@ -681,6 +699,19 @@ export const zhCN = {
     feedbackBody:
       "我们正在改进 MindTrace，希望了解哪些功能对你最有帮助，以及你最希望我们继续优化什么。",
     feedbackAction: "帮助我们改进 MindTrace",
+    theme: {
+      title: "界面主题",
+      description:
+        "选择你更舒服的界面主色调，设置会自动保存在当前浏览器中，浅色与夜间模式均会同步适配。",
+      groupLabel: "选择界面主题配色",
+      options: {
+        forest: "森系墨绿",
+        ocean: "雾蓝晴空",
+        amber: "暖杏微光",
+        lavender: "暮色丁香",
+        slate: "极简岩灰",
+      },
+    },
   },
   boundary: {
     title: "产品边界",

@@ -10,6 +10,7 @@ import type { ChinaLocalRuntime } from "@/server/auth/china/local-runtime";
 import {
   ChinaAuthError,
   cookie,
+  matchesChinaRequestOrigin,
   sessionCookie,
   type ChinaRequestSecurity,
 } from "@/server/auth/china/security";
@@ -131,12 +132,11 @@ function verifyGetRequest(
   request: Request,
   security: ChinaRequestSecurity,
 ): string {
-  const requestOrigin = new URL(request.url).origin;
   const originHeader = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
 
   if (
-    requestOrigin !== security.origin ||
+    !matchesChinaRequestOrigin(request, security.origin) ||
     (originHeader !== null && originHeader !== security.origin) ||
     (fetchSite !== null && fetchSite !== "same-origin")
   ) {

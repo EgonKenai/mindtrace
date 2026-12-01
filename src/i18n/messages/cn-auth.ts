@@ -18,15 +18,30 @@ export const cnAuth = {
   aiNote:
     "AI 功能可选，不同意仍可使用基础功能。主动使用 AI 时，最小化后的记录可能发送给第三方 AI 服务；第三方可能为滥用监测保留提示词和输出。AI 不替你作出决定。",
   continue: "继续",
+  personal: "个人",
   logout: "退出登录",
   busy: "正在处理…",
   error: "暂时无法完成，请检查验证码是否有效或稍后重新开始。",
   limited: "操作频繁，请稍后再试。",
   sent: "验证码已请求，请在有效期内完成验证。",
+  sentTo: "验证码已发送至：",
   ready: "基础确认已完成。",
   isolated: "此入口与原有账户系统独立。",
   safety:
     "AI 仅供反思和低风险计划参考，不提供用药或紧急响应建议，重要决定由你做出。",
+  theme: {
+    title: "界面主题",
+    description:
+      "选择你更舒服的界面主色调，设置会自动保存在当前浏览器中，浅色与夜间模式均会同步适配。",
+    groupLabel: "选择界面主题配色",
+    options: {
+      forest: "森系墨绿",
+      ocean: "雾蓝晴空",
+      amber: "暖杏微光",
+      lavender: "暮色丁香",
+      slate: "极简岩灰",
+    },
+  },
   deletion: {
     title: "账户删除",
     description:

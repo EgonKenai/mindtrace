@@ -61,7 +61,14 @@ describe("P2-D China mainland public unauthenticated safety & privacy pages (off
       React.createElement(ChinaPublicSafetyPage),
     );
 
-    expect(safetyMetadata.title).toBe(t.safety.metaTitle);
+    expect(safetyMetadata.title).toBe("安全与危机资源");
+    expect(t.brand).toBe("MindTrace");
+    expect(html).toContain(
+      '<strong class="cn-public-brand">MindTrace</strong>',
+    );
+    expect(html).not.toContain("中国大陆版");
+    expect(html).not.toContain("国际版");
+    expect(html).not.toContain("始终免费 · 无需登录");
     expect(html).toContain(t.safety.title);
     expect(html).toContain(t.safety.availability);
     expect(html).toContain(t.safety.boundaryBanner);
@@ -86,7 +93,13 @@ describe("P2-D China mainland public unauthenticated safety & privacy pages (off
       React.createElement(ChinaPublicPrivacyPage),
     );
 
-    expect(privacyMetadata.title).toBe(t.privacy.metaTitle);
+    expect(privacyMetadata.title).toBe("隐私与产品边界说明");
+    expect(html).toContain(
+      '<strong class="cn-public-brand">MindTrace</strong>',
+    );
+    expect(html).not.toContain("中国大陆版");
+    expect(html).not.toContain("国际版");
+    expect(html).not.toContain("始终免费 · 无需登录");
     expect(html).toContain(t.privacy.title);
     expect(html).toContain(t.privacy.availability);
     expect(html).toContain(t.privacy.cards.isolationAndBoundary.title);
