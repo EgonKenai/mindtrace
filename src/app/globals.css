@@ -2485,6 +2485,52 @@ button:disabled {
   color: var(--text);
 }
 
+.global-shell .site-nav-secondary div {
+  min-width: 210px;
+}
+
+.global-shell .site-nav-secondary .language-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.global-shell .site-nav-logout {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--danger);
+  padding: 10px 0 2px;
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.global-shell .site-nav-logout:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+@media (max-width: 860px) {
+  .global-shell .site-nav-secondary div {
+    min-width: 0;
+  }
+
+  .global-shell .site-nav-logout {
+    border-top: 0;
+    padding: 8px 10px;
+  }
+}
+
 .global-shell .hero-visual-header strong,
 .global-shell .demo-flow-card span,
 .global-shell .tag-option:has(input:checked),

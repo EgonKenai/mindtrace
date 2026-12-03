@@ -267,7 +267,10 @@ export class ChinaPlanSuggestionService {
     }
 
     const snapshot = toChinaLongTermSummarySnapshot(summary);
-    const providerInput = buildProviderInput(snapshot, parsed.locale);
+    const providerInput = buildProviderInput(
+      snapshot,
+      parsed.locale === "zh-CN" ? "zh-CN" : "en",
+    );
 
     let rawOutput: unknown;
     try {

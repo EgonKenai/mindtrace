@@ -26,6 +26,30 @@ const knownLabels: Record<AppLocale, Record<string, string>> = {
     "Asia/Singapore": "Singapore Time (UTC+8)",
     UTC: "Coordinated Universal Time (UTC)",
   },
+  ja: {
+    "Asia/Shanghai": "中国標準時（UTC+8）",
+    "Asia/Hong_Kong": "香港時間（UTC+8）",
+    "Asia/Taipei": "台北時間（UTC+8）",
+    "Asia/Tokyo": "日本標準時（UTC+9）",
+    "Asia/Singapore": "シンガポール標準時（UTC+8）",
+    UTC: "協定世界時（UTC）",
+  },
+  es: {
+    "Asia/Shanghai": "Hora estándar de China (UTC+8)",
+    "Asia/Hong_Kong": "Hora de Hong Kong (UTC+8)",
+    "Asia/Taipei": "Hora de Taipéi (UTC+8)",
+    "Asia/Tokyo": "Hora estándar de Japón (UTC+9)",
+    "Asia/Singapore": "Hora de Singapur (UTC+8)",
+    UTC: "Tiempo universal coordinado (UTC)",
+  },
+  fr: {
+    "Asia/Shanghai": "Heure normale de Chine (UTC+8)",
+    "Asia/Hong_Kong": "Heure de Hong Kong (UTC+8)",
+    "Asia/Taipei": "Heure de Taipei (UTC+8)",
+    "Asia/Tokyo": "Heure normale du Japon (UTC+9)",
+    "Asia/Singapore": "Heure de Singapour (UTC+8)",
+    UTC: "Temps universel coordonné (UTC)",
+  },
 };
 
 export function resolveInitialTimeZone(

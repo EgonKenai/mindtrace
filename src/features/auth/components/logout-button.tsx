@@ -8,13 +8,22 @@ import { useCurrentLocale, useMessages } from "@/i18n/use-messages";
 
 import { stopAnalytics } from "@/features/analytics/events";
 
-export function LogoutButton() {
+export interface LogoutButtonProps {
+  className?: string;
+  onBeforeLogout?: () => void;
+}
+
+export function LogoutButton({
+  className = "secondary-button",
+  onBeforeLogout,
+}: LogoutButtonProps = {}) {
   const locale = useCurrentLocale();
   const messages = useMessages();
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
 
   async function logout() {
+    onBeforeLogout?.();
     stopAnalytics();
     setSubmitting(true);
 
@@ -29,7 +38,7 @@ export function LogoutButton() {
 
   return (
     <button
-      className="secondary-button"
+      className={className}
       disabled={submitting}
       onClick={logout}
       type="button"

@@ -15,7 +15,9 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(
     "x-mindtrace-public-demo",
-    /^\/(en|zh-CN)\/demo\/?$/.test(request.nextUrl.pathname) ? "true" : "false",
+    /^\/(zh-CN|en|ja|es|fr)\/demo\/?$/.test(request.nextUrl.pathname)
+      ? "true"
+      : "false",
   );
   requestHeaders.set(
     "x-mindtrace-locale",
@@ -30,5 +32,12 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/en/:path*", "/zh-CN/:path*"],
+  matcher: [
+    "/",
+    "/en/:path*",
+    "/zh-CN/:path*",
+    "/ja/:path*",
+    "/es/:path*",
+    "/fr/:path*",
+  ],
 };

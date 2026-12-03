@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { LogoutButton } from "@/features/auth/components/logout-button";
 import type { AppLocale } from "@/i18n/config";
 
 interface SiteNavigationCopy {
@@ -181,6 +182,19 @@ export function SiteNavigation({
             >
               {copy.safety}
             </Link>
+            {authenticated ? (
+              <LogoutButton
+                className="site-nav-logout"
+                onBeforeLogout={() => setMenuOpen(false)}
+              />
+            ) : (
+              <Link
+                aria-current={currentPage(`${prefix}/login`)}
+                href={`${prefix}/login`}
+              >
+                {copy.login}
+              </Link>
+            )}
             <LanguageSwitcher ariaLabel={copy.language} />
           </div>
         </details>

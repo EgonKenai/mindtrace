@@ -25,6 +25,8 @@ import {
   resetGlobalThemeCache,
   writeGlobalTheme,
 } from "@/components/global-theme";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import { SiteNavigation } from "@/components/site-navigation";
 import { CHINA_THEME_STORAGE_KEY } from "@/features/china-public/theme";
 import { JournalEntryForm } from "@/features/journal/components/journal-entry-form";
 import {
@@ -36,11 +38,19 @@ import {
 import type { JournalEntry } from "@/features/journal/model";
 import { TrendMultiLineChart } from "@/features/trends/components/trend-metric-chart";
 import type { DailyTrendPoint } from "@/features/trends/model";
-import { supportedLocales } from "@/i18n/config";
+import { localeLabels, supportedLocales } from "@/i18n/config";
 import { getMessages } from "@/i18n/messages";
+import { formatTimeZoneLabel } from "@/i18n/time-zones";
 
 function readWorkspaceFile(relPath: string): string {
   return fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
+}
+
+function decodeHtmlEntities(html: string): string {
+  return html
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
 }
 
 describe("Global version (/[locale]/*) 5-theme palette, dark contrast & form hints (offline)", () => {
@@ -143,8 +153,8 @@ describe("Global version (/[locale]/*) 5-theme palette, dark contrast & form hin
     for (const locale of supportedLocales) {
       mockPathname = `/${locale}/settings`;
       const messages = getMessages(locale);
-      const html = renderToStaticMarkup(
-        React.createElement(GlobalThemeSelector),
+      const html = decodeHtmlEntities(
+        renderToStaticMarkup(React.createElement(GlobalThemeSelector)),
       );
 
       expect(html).toContain(messages.settings.theme.title);
@@ -230,12 +240,14 @@ describe("Global version (/[locale]/*) 5-theme palette, dark contrast & form hin
       expect(messages.journal.form.sleepQualityHint).toMatch(/10/);
       expect(messages.journal.form.sleepHoursHint).toMatch(/7\.5/);
 
-      const html = renderToStaticMarkup(
-        React.createElement(JournalEntryForm, {
-          mode: "create",
-          onSubmit: vi.fn(),
-          onSuccess: vi.fn(),
-        }),
+      const html = decodeHtmlEntities(
+        renderToStaticMarkup(
+          React.createElement(JournalEntryForm, {
+            mode: "create",
+            onSubmit: vi.fn(),
+            onSuccess: vi.fn(),
+          }),
+        ),
       );
 
       expect(html).toContain(messages.journal.form.moodHint);
@@ -365,8 +377,10 @@ describe("Global version (/[locale]/*) 5-theme palette, dark contrast & form hin
     for (const locale of supportedLocales) {
       mockPathname = `/${locale}/trends`;
       const messages = getMessages(locale);
-      const html = renderToStaticMarkup(
-        React.createElement(TrendMultiLineChart, { points }),
+      const html = decodeHtmlEntities(
+        renderToStaticMarkup(
+          React.createElement(TrendMultiLineChart, { points }),
+        ),
       );
 
       expect(html).toContain('class="global-trend-svg"');
@@ -414,5 +428,72 @@ describe("Global version (/[locale]/*) 5-theme palette, dark contrast & form hin
     expect(chartIndex).toBeGreaterThan(-1);
     expect(detailsIndex).toBeGreaterThan(chartIndex);
     expect(dashboardSource).toContain("<TrendDataTable");
+  });
+
+  it("supports all 5 global locales (zh-CN, en, ja, es, fr) in LanguageSwitcher, time zones, and More dropdown with logout/login states", () => {
+    expect(supportedLocales).toEqual(["zh-CN", "en", "ja", "es", "fr"]);
+    expect(localeLabels).toEqual({
+      "zh-CN": "中文",
+      en: "English",
+      ja: "日本語",
+      es: "Español",
+      fr: "Français",
+    });
+
+    // LanguageSwitcher preserves the current page path when switching across all 5 locales.
+    mockPathname = "/ja/history";
+    const switcherHtml = renderToStaticMarkup(
+      React.createElement(LanguageSwitcher, { ariaLabel: "言語切替" }),
+    );
+    for (const locale of supportedLocales) {
+      expect(switcherHtml).toContain(`href="/${locale}/history"`);
+      expect(switcherHtml).toContain(localeLabels[locale]);
+      expect(formatTimeZoneLabel("Asia/Tokyo", locale).length).toBeGreaterThan(
+        0,
+      );
+    }
+    expect(switcherHtml).toContain('aria-current="page" href="/ja/history"');
+
+    // SiteNavigation More dropdown renders Settings + Logout when authenticated, Login when unauthenticated.
+    for (const locale of supportedLocales) {
+      mockPathname = `/${locale}/today`;
+      const messages = getMessages(locale);
+
+      const authNavHtml = renderToStaticMarkup(
+        React.createElement(SiteNavigation, {
+          authenticated: true,
+          copy: messages.navigation,
+          locale,
+        }),
+      );
+      expect(authNavHtml).toContain(`href="/${locale}/settings"`);
+      expect(authNavHtml).toContain(messages.navigation.settings);
+      expect(authNavHtml).toContain(`href="/${locale}/product-boundary"`);
+      expect(authNavHtml).toContain(`href="/${locale}/safety"`);
+      expect(authNavHtml).toContain("site-nav-logout");
+      expect(authNavHtml).toContain(messages.auth.logoutAction);
+      expect(authNavHtml).toContain("日本語");
+      expect(authNavHtml).toContain("Español");
+      expect(authNavHtml).toContain("Français");
+
+      const guestNavHtml = renderToStaticMarkup(
+        React.createElement(SiteNavigation, {
+          authenticated: false,
+          copy: messages.navigation,
+          locale,
+        }),
+      );
+      expect(guestNavHtml).not.toContain(`href="/${locale}/settings"`);
+      expect(guestNavHtml).not.toContain("site-nav-logout");
+      expect(guestNavHtml).toContain(`href="/${locale}/login"`);
+      expect(guestNavHtml).toContain(messages.navigation.login);
+      expect(guestNavHtml).toContain(`href="/${locale}/safety"`);
+    }
+
+    // Settings page also mounts LogoutButton for signed-in users.
+    const settingsSource = readWorkspaceFile(
+      "src/app/[locale]/(session)/settings/page.tsx",
+    );
+    expect(settingsSource).toContain("<LogoutButton />");
   });
 });

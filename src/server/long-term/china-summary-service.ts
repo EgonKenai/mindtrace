@@ -68,6 +68,42 @@ const NOTABLE_PATTERN_MESSAGES: Record<
     shortSleep:
       "Recent sleep duration may be on the shorter side. You can keep observing how it relates to daytime state.",
   },
+  ja: {
+    default:
+      "この期間のサマリーには明確な偏りはまだ見られません。低リスクな振り返りの参考としてご活用ください。",
+    highMood:
+      "最近の気分スコアは比較的安定しているか高めに見える傾向があります。",
+    highStress:
+      "最近のストレススコアがやや高めに見えます。今後の観察ポイントとして意識してみてください。",
+    manyMissingDays:
+      "この期間は未記録の日が多いため、大まかな振り返りとしてご覧ください。",
+    shortSleep:
+      "最近の睡眠時間がやや短めに見える傾向があります。日中の状態との関係を観察してみてください。",
+  },
+  es: {
+    default:
+      "Este resumen aún no muestra un patrón concentrado claro. Puedes usarlo como referencia reflexiva de bajo riesgo.",
+    highMood:
+      "Las puntuaciones recientes de ánimo parecen relativamente estables o altas.",
+    highStress:
+      "Las puntuaciones recientes de estrés parecen algo elevadas; puede servir como señal a observar.",
+    manyMissingDays:
+      "Esta ventana tiene varios días sin registro, por lo que el resumen es solo una referencia general.",
+    shortSleep:
+      "La duración reciente del sueño parece algo corta; puedes observar cómo se relaciona con tu día.",
+  },
+  fr: {
+    default:
+      "Ce bilan ne montre pas encore de tendance marquée. Vous pouvez l'utiliser comme repère de réflexion à faible risque.",
+    highMood:
+      "Les notes d'humeur récentes semblent relativement stables ou plutôt élevées.",
+    highStress:
+      "Les notes de stress récentes semblent plutôt élevées ; cela peut être un point à continuer d'observer.",
+    manyMissingDays:
+      "Cette période comporte de nombreux jours sans entrée ; ce bilan reste donc très approximatif.",
+    shortSleep:
+      "La durée de sommeil récente semble un peu courte ; vous pouvez observer son lien avec votre état en journée.",
+  },
 };
 
 function roundAverage(total: number, count: number): number {
