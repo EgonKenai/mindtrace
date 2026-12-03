@@ -10,12 +10,14 @@ import { LogoutButton } from "@/features/auth/components/logout-button";
 import type { AppLocale } from "@/i18n/config";
 
 interface SiteNavigationCopy {
+  account: string;
   ariaLabel: string;
   closeMenu: string;
   demo: string;
   history: string;
   insights: string;
   language: string;
+  languageMenu: string;
   login: string;
   longTerm: string;
   menu: string;
@@ -25,6 +27,7 @@ interface SiteNavigationCopy {
   plans: string;
   productBoundary: string;
   safety: string;
+  safetyAndBoundary: string;
   settings: string;
   today: string;
   trends: string;
@@ -44,9 +47,16 @@ export function SiteNavigation({
   const pathname = usePathname() || `/${locale}`;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const prefix = `/${locale}`;
   const insightsActive =
     pathname === `${prefix}/trends` || pathname === `${prefix}/long-term`;
+  const safetyActive =
+    pathname === `${prefix}/safety` ||
+    pathname === `${prefix}/product-boundary`;
+  const accountActive = authenticated
+    ? pathname === `${prefix}/settings`
+    : pathname === `${prefix}/login`;
 
   useEffect(() => {
     if (!menuOpen) {
@@ -68,8 +78,27 @@ export function SiteNavigation({
     return pathname === href ? "page" : undefined;
   }
 
+  function closeAllDropdowns(except?: HTMLDetailsElement | null) {
+    const navEl = navRef.current;
+    if (!navEl) return;
+    for (const details of navEl.querySelectorAll("details[open]")) {
+      if (details !== except) {
+        details.removeAttribute("open");
+      }
+    }
+  }
+
   function handleNavigationClick(event: MouseEvent<HTMLElement>) {
-    if ((event.target as HTMLElement).closest("a")) {
+    const target = event.target as HTMLElement;
+    const summary = target.closest("summary");
+    if (summary) {
+      const parentDetails = summary.closest("details");
+      closeAllDropdowns(parentDetails);
+      return;
+    }
+
+    if (target.closest("a")) {
+      closeAllDropdowns();
       setMenuOpen(false);
     }
   }
@@ -98,6 +127,7 @@ export function SiteNavigation({
         className={`site-nav${menuOpen ? " site-nav-open" : ""}`}
         id="site-navigation"
         onClick={handleNavigationClick}
+        ref={navRef}
       >
         {authenticated ? (
           <>
@@ -120,7 +150,7 @@ export function SiteNavigation({
               <summary data-current={insightsActive ? "true" : undefined}>
                 {copy.insights}
               </summary>
-              <div>
+              <div className="site-nav-dropdown-panel">
                 <Link
                   aria-current={currentPage(`${prefix}/trends`)}
                   href={`${prefix}/trends`}
@@ -143,50 +173,71 @@ export function SiteNavigation({
             </Link>
           </>
         ) : (
-          <>
-            <Link
-              aria-current={currentPage(`${prefix}/demo`)}
-              href={`${prefix}/demo`}
-            >
-              {copy.demo}
-            </Link>
-            <Link
-              aria-current={currentPage(`${prefix}/login`)}
-              href={`${prefix}/login`}
-            >
-              {copy.login}
-            </Link>
-          </>
+          <Link
+            aria-current={currentPage(`${prefix}/demo`)}
+            href={`${prefix}/demo`}
+          >
+            {copy.demo}
+          </Link>
         )}
 
-        <details className="site-nav-dropdown site-nav-secondary">
-          <summary>{copy.more}</summary>
-          <div>
-            {authenticated && (
-              <Link
-                aria-current={currentPage(`${prefix}/settings`)}
-                href={`${prefix}/settings`}
-              >
-                {copy.settings}
-              </Link>
-            )}
-            <Link
-              aria-current={currentPage(`${prefix}/product-boundary`)}
-              href={`${prefix}/product-boundary`}
-            >
-              {copy.productBoundary}
-            </Link>
+        <details
+          className="site-nav-dropdown site-nav-secondary-group"
+          data-nav-group="safety-boundary"
+        >
+          <summary data-current={safetyActive ? "true" : undefined}>
+            {copy.safetyAndBoundary}
+          </summary>
+          <div className="site-nav-dropdown-panel">
             <Link
               aria-current={currentPage(`${prefix}/safety`)}
               href={`${prefix}/safety`}
             >
               {copy.safety}
             </Link>
+            <Link
+              aria-current={currentPage(`${prefix}/product-boundary`)}
+              href={`${prefix}/product-boundary`}
+            >
+              {copy.productBoundary}
+            </Link>
+          </div>
+        </details>
+
+        <details
+          className="site-nav-dropdown site-nav-language-group"
+          data-nav-group="language"
+        >
+          <summary>{copy.languageMenu}</summary>
+          <div className="site-nav-dropdown-panel">
+            <LanguageSwitcher ariaLabel={copy.language} />
+          </div>
+        </details>
+
+        <details
+          className="site-nav-dropdown site-nav-account-group"
+          data-nav-group="account"
+        >
+          <summary data-current={accountActive ? "true" : undefined}>
+            {copy.account}
+          </summary>
+          <div className="site-nav-dropdown-panel">
             {authenticated ? (
-              <LogoutButton
-                className="site-nav-logout"
-                onBeforeLogout={() => setMenuOpen(false)}
-              />
+              <>
+                <Link
+                  aria-current={currentPage(`${prefix}/settings`)}
+                  href={`${prefix}/settings`}
+                >
+                  {copy.settings}
+                </Link>
+                <LogoutButton
+                  className="site-nav-logout"
+                  onBeforeLogout={() => {
+                    closeAllDropdowns();
+                    setMenuOpen(false);
+                  }}
+                />
+              </>
             ) : (
               <Link
                 aria-current={currentPage(`${prefix}/login`)}
@@ -195,7 +246,6 @@ export function SiteNavigation({
                 {copy.login}
               </Link>
             )}
-            <LanguageSwitcher ariaLabel={copy.language} />
           </div>
         </details>
       </nav>

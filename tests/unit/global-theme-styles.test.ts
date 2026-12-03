@@ -430,7 +430,7 @@ describe("Global version (/[locale]/*) 5-theme palette, dark contrast & form hin
     expect(dashboardSource).toContain("<TrendDataTable");
   });
 
-  it("supports all 5 global locales (zh-CN, en, ja, es, fr) in LanguageSwitcher, time zones, and More dropdown with logout/login states", () => {
+  it("supports all 5 global locales (zh-CN, en, ja, es, fr) in LanguageSwitcher and splits right nav into 3 independent dropdowns", () => {
     expect(supportedLocales).toEqual(["zh-CN", "en", "ja", "es", "fr"]);
     expect(localeLabels).toEqual({
       "zh-CN": "中文",
@@ -440,11 +440,16 @@ describe("Global version (/[locale]/*) 5-theme palette, dark contrast & form hin
       fr: "Français",
     });
 
-    // LanguageSwitcher preserves the current page path when switching across all 5 locales.
+    // LanguageSwitcher renders a clean <ul> list (no nested <div> that would collide with dropdown positioning)
+    // and preserves the current page path when switching across all 5 locales.
     mockPathname = "/ja/history";
     const switcherHtml = renderToStaticMarkup(
       React.createElement(LanguageSwitcher, { ariaLabel: "言語切替" }),
     );
+    expect(switcherHtml).toContain(
+      '<ul aria-label="言語切替" class="language-switcher-list"',
+    );
+    expect(switcherHtml).not.toContain("<div");
     for (const locale of supportedLocales) {
       expect(switcherHtml).toContain(`href="/${locale}/history"`);
       expect(switcherHtml).toContain(localeLabels[locale]);
@@ -454,18 +459,26 @@ describe("Global version (/[locale]/*) 5-theme palette, dark contrast & form hin
     }
     expect(switcherHtml).toContain('aria-current="page" href="/ja/history"');
 
-    // SiteNavigation More dropdown renders Settings + Logout when authenticated, Login when unauthenticated.
+    // SiteNavigation renders 3 independent dropdown groups: safety-boundary, language, and account.
     for (const locale of supportedLocales) {
       mockPathname = `/${locale}/today`;
       const messages = getMessages(locale);
 
-      const authNavHtml = renderToStaticMarkup(
-        React.createElement(SiteNavigation, {
-          authenticated: true,
-          copy: messages.navigation,
-          locale,
-        }),
+      const authNavHtml = decodeHtmlEntities(
+        renderToStaticMarkup(
+          React.createElement(SiteNavigation, {
+            authenticated: true,
+            copy: messages.navigation,
+            locale,
+          }),
+        ),
       );
+      expect(authNavHtml).toContain('data-nav-group="safety-boundary"');
+      expect(authNavHtml).toContain('data-nav-group="language"');
+      expect(authNavHtml).toContain('data-nav-group="account"');
+      expect(authNavHtml).toContain(messages.navigation.safetyAndBoundary);
+      expect(authNavHtml).toContain(messages.navigation.languageMenu);
+      expect(authNavHtml).toContain(messages.navigation.account);
       expect(authNavHtml).toContain(`href="/${locale}/settings"`);
       expect(authNavHtml).toContain(messages.navigation.settings);
       expect(authNavHtml).toContain(`href="/${locale}/product-boundary"`);
@@ -476,13 +489,18 @@ describe("Global version (/[locale]/*) 5-theme palette, dark contrast & form hin
       expect(authNavHtml).toContain("Español");
       expect(authNavHtml).toContain("Français");
 
-      const guestNavHtml = renderToStaticMarkup(
-        React.createElement(SiteNavigation, {
-          authenticated: false,
-          copy: messages.navigation,
-          locale,
-        }),
+      const guestNavHtml = decodeHtmlEntities(
+        renderToStaticMarkup(
+          React.createElement(SiteNavigation, {
+            authenticated: false,
+            copy: messages.navigation,
+            locale,
+          }),
+        ),
       );
+      expect(guestNavHtml).toContain('data-nav-group="safety-boundary"');
+      expect(guestNavHtml).toContain('data-nav-group="language"');
+      expect(guestNavHtml).toContain('data-nav-group="account"');
       expect(guestNavHtml).not.toContain(`href="/${locale}/settings"`);
       expect(guestNavHtml).not.toContain("site-nav-logout");
       expect(guestNavHtml).toContain(`href="/${locale}/login"`);
